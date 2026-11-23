@@ -954,6 +954,44 @@ body {
   opacity: 0.55;
 }
 
+/* Payments table: money the broker actually handed over (a branch top-up or a
+   hand-over to the owner). */
+.payments-panel {
+  margin-top: 22px;
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+
+/* Dim the table while the payment history is being fetched. */
+.payments-panel.is-loading .table-wrap {
+  opacity: 0.55;
+}
+
+.payments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.payments-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.payments-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.payments-count {
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .policies-head {
   display: flex;
   align-items: center;
@@ -1362,6 +1400,36 @@ button,
 .btn-small {
   padding: 6px 10px;
   font-size: 12px;
+}
+
+/* The policies Excel export: a larger accent-coloured action so it is easy to
+   spot next to the date filters. */
+.btn-export {
+  background: var(--accent-strong);
+  color: #06121f;
+  border: none;
+  padding: 12px 22px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+
+.btn-export:hover {
+  background: var(--accent);
+  box-shadow: 0 8px 22px rgba(56, 189, 248, 0.45);
+}
+
+.btn-export:active {
+  transform: translateY(1px);
+}
+
+.btn-export:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .branch-list {

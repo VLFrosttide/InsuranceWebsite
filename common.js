@@ -230,6 +230,14 @@ function formatDate(v) {
   return p(d.getDate()) + " - " + p(d.getMonth() + 1) + " - " + String(d.getFullYear()).slice(-2);
 }
 
+// "05.10.26" — the short dotted date used by the period and payment tables.
+function formatDotDate(v) {
+  const d = toDate(v);
+  if (!d) return String(v || "");
+  const p = (n) => String(n).padStart(2, "0");
+  return p(d.getDate()) + "." + p(d.getMonth() + 1) + "." + String(d.getFullYear()).slice(-2);
+}
+
 const MONTH_NAMES = {
   en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
   bg: ["януари", "февруари", "март", "април", "май", "юни", "юли", "август", "септември", "октомври", "ноември", "декември"],

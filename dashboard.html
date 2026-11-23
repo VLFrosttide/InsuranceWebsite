@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="title.dashboard">Broker Bi-Weekly Report</title>
-    <link rel="stylesheet" href="style.css?v=4"/>
+    <link rel="stylesheet" href="style.css?v=5"/>
 </head>
 <body class="app-body">
     <header class="topbar">
@@ -139,7 +139,6 @@
                             <tr>
                                 <th data-i18n="table.period">Period (2 weeks)</th>
                                 <th class="num" data-i18n="table.policies">Policies</th>
-                                <th class="num" data-i18n="table.balanceMovement">Balance movement</th>
                             </tr>
                         </thead>
                         <tbody id="PeriodRows"></tbody>
@@ -147,10 +146,35 @@
                             <tr>
                                 <th data-i18n="table.total">Total</th>
                                 <th class="num" id="TotalPolicies"></th>
-                                <th class="num" id="TotalMovement"></th>
                             </tr>
                         </tfoot>
                     </table>
+                </div>
+
+                <div id="PaymentsPanel" class="payments-panel">
+                    <div class="payments-head">
+                        <div class="payments-title">
+                            <h3 data-i18n="payments.title">Payments</h3>
+                            <span id="PaymentsCount" class="payments-count"></span>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="report-table">
+                            <thead>
+                                <tr>
+                                    <th data-i18n="payments.col.date">Date received</th>
+                                    <th class="num" data-i18n="payments.col.amount">Payment amount</th>
+                                </tr>
+                            </thead>
+                            <tbody id="PaymentRows"></tbody>
+                            <tfoot>
+                                <tr>
+                                    <th data-i18n="table.total">Total</th>
+                                    <th class="num" id="PaymentsTotal"></th>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
                 </div>
 
                 <div id="PoliciesPanel" class="policies-panel hidden">
@@ -167,7 +191,7 @@
                             <button id="PoliciesDateClear" type="button" class="date-clear hidden"
                                     data-i18n="policies.date.clear">Clear</button>
                             <span id="PoliciesTotalBalance" class="policies-total"></span>
-                            <button id="PoliciesExportBtn" type="button" class="btn-ghost btn-small"
+                            <button id="PoliciesExportBtn" type="button" class="btn-export"
                                     data-i18n="policies.export">Export Excel</button>
                         </div>
                     </div>
@@ -344,8 +368,8 @@
         </div>
     </div>
 
-    <script src="i18n.js?v=4"></script>
-    <script src="common.js?v=4"></script>
-    <script src="dashboard.js?v=4"></script>
+    <script src="i18n.js?v=5"></script>
+    <script src="common.js?v=5"></script>
+    <script src="dashboard.js?v=5"></script>
 </body>
 </html>

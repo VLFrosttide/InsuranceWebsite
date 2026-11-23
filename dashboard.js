@@ -30,7 +30,10 @@ const StatInactive = document.getElementById("StatInactive");
 const StatPolicies = document.getElementById("StatPolicies");
 const PeriodRows = document.getElementById("PeriodRows");
 const TotalPolicies = document.getElementById("TotalPolicies");
-const TotalMovement = document.getElementById("TotalMovement");
+const PaymentsPanel = document.getElementById("PaymentsPanel");
+const PaymentRows = document.getElementById("PaymentRows");
+const PaymentsCount = document.getElementById("PaymentsCount");
+const PaymentsTotal = document.getElementById("PaymentsTotal");
 const PoliciesBtn = document.getElementById("PoliciesBtn");
 const PaymentBanner = document.getElementById("PaymentBanner");
 const PoliciesPanel = document.getElementById("PoliciesPanel");
@@ -1351,38 +1354,29 @@ async function selectBroker(id) {
   StatBalance.textContent = hidePricing ? "" : formatMoney(b.CashBalance);
   StatInactive.textContent = b.InactivePolicies ?? 0;
 
-  const movTh = document.querySelector(
-    '#Detail th[data-i18n="table.balanceMovement"]'
-  );
-  if (movTh) movTh.classList.toggle("hidden", hidePricing);
-  if (TotalMovement) TotalMovement.classList.toggle("hidden", hidePricing);
-
   const periods = b.periods || [];
   PeriodRows.innerHTML = "";
 
   let totalPolicies = 0;
-  let totalMovement = 0;
 
   for (const p of periods) {
     totalPolicies += Number(p.policies || 0);
-    totalMovement += Number(p.balanceMovement || 0);
 
     const row = document.createElement("tr");
     row.innerHTML =
-      "<td>" + escapeHtml(formatDate(p.start)) + " &ndash; " + escapeHtml(formatDate(p.end)) + "</td>" +
-      '<td class="num">' + p.policies + "</td>" +
-      (hidePricing
-        ? ""
-        : '<td class="num ' +
-          (Number(p.balanceMovement) < 0 ? "neg" : "pos") +
-          '">' +
-          formatSignedMoney(p.balanceMovement) +
-          "</td>");
+      "<td>" +
+      escapeHtml(
+        t("table.periodRange", {
+          from: formatDotDate(p.start),
+          to: formatDotDate(p.end),
+        })
+      ) +
+      "</td>" +
+      '<td class="num">' + Number(p.policies || 0) + "</td>";
     PeriodRows.appendChild(row);
   }
 
   TotalPolicies.textContent = totalPolicies;
-  TotalMovement.textContent = hidePricing ? "" : formatSignedMoney(totalMovement);
   StatPolicies.textContent = totalPolicies;
 
   renderBanner(b);
@@ -1393,10 +1387,122 @@ async function selectBroker(id) {
   EmptyState.classList.add("hidden");
   Detail.classList.remove("hidden");
 
-  await loadPolicies();
+  await Promise.all([loadPolicies(), loadPayments()]);
 }
 
 BrokerSearch.addEventListener("input", renderBrokerList);
+
+// --- Payments (money the broker actually handed over) -----------------------
+
+// A payment is money received: a branch top-up ("increase") or a payment handed
+// straight to the owner ("handover"). Both live in the broker's balance ledger,
+// and the history endpoint is the only one that lists them; the ledger is read
+// page by page and filtered here. Payments are rare next to policy charges, so
+// the result is cached per broker for the life of the page.
+const PAYMENT_TYPES = ["increase", "handover"];
+const PAYMENT_PAGE_SIZE = 100;
+let paymentsRequestId = 0;
+const paymentsCache = new Map();
+
+// The client's offset from UTC in minutes, as the server's date helpers expect
+// it (positive east of UTC). Movements are stamped in the client's wall clock,
+// so without it a payment recorded in the last few hours would fall outside the
+// history window's upper bound.
+function clientTzOffset() {
+  return -new Date().getTimezoneOffset();
+}
+
+async function fetchBrokerPayments(brokerId) {
+  const collected = [];
+  const seen = new Set();
+  let page = 1;
+  let totalPages = 1;
+
+  do {
+    const data = await api(
+      "/brokers/" + brokerId + "/history?page=" + page +
+        "&pageSize=" + PAYMENT_PAGE_SIZE +
+        "&tzOffset=" + clientTzOffset()
+    );
+    for (const m of (data && data.movements) || []) {
+      if (!PAYMENT_TYPES.includes(String(m.Type || "").trim())) continue;
+      const key = m.id === undefined || m.id === null ? null : String(m.id);
+      if (key !== null) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      collected.push(m);
+    }
+    totalPages = Number(data && data.totalPages) || 1;
+    page += 1;
+  } while (page <= totalPages);
+
+  // Newest first, exactly like the ledger pages they came from.
+  collected.sort((a, b) => {
+    const ta = toDate(a.CreatedAt);
+    const tb = toDate(b.CreatedAt);
+    const byDate = (tb ? tb.getTime() : 0) - (ta ? ta.getTime() : 0);
+    return byDate || (Number(b.id) || 0) - (Number(a.id) || 0);
+  });
+  return collected;
+}
+
+function renderPayments(rows) {
+  PaymentsPanel.classList.remove("is-loading");
+  PaymentRows.innerHTML = "";
+
+  let total = 0;
+  for (const m of rows) {
+    const amount = Number(m.Amount) || 0;
+    total += amount;
+    const row = document.createElement("tr");
+    row.innerHTML =
+      "<td>" + escapeHtml(formatDotDate(m.CreatedAt)) + "</td>" +
+      '<td class="num">' + formatMoney(amount) + "</td>";
+    PaymentRows.appendChild(row);
+  }
+
+  if (rows.length === 0) {
+    const row = document.createElement("tr");
+    row.innerHTML =
+      '<td colspan="2" class="policies-empty">' +
+      escapeHtml(t("payments.empty")) +
+      "</td>";
+    PaymentRows.appendChild(row);
+  }
+
+  PaymentsCount.textContent = t("payments.count", { n: rows.length });
+  PaymentsTotal.textContent = formatMoney(total);
+}
+
+async function loadPayments() {
+  if (!selectedId) return;
+  // Only the latest request may update the panel (selecting brokers quickly).
+  const requestId = ++paymentsRequestId;
+  const brokerId = selectedId;
+  PaymentsPanel.classList.add("is-loading");
+  try {
+    let rows = paymentsCache.get(brokerId);
+    if (!rows) {
+      rows = await fetchBrokerPayments(brokerId);
+      if (requestId !== paymentsRequestId) return;
+      paymentsCache.set(brokerId, rows);
+    }
+    renderPayments(rows);
+  } catch (err) {
+    if (requestId !== paymentsRequestId) return;
+    PaymentsPanel.classList.remove("is-loading");
+    PaymentRows.innerHTML = "";
+    const row = document.createElement("tr");
+    row.innerHTML =
+      '<td colspan="2" class="policies-empty">' +
+      escapeHtml(err.message || t("payments.loadFailed")) +
+      "</td>";
+    PaymentRows.appendChild(row);
+    PaymentsCount.textContent = "";
+    PaymentsTotal.textContent = "";
+  }
+}
 
 async function loadPolicies() {
   if (!selectedId) return;
