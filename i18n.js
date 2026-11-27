@@ -45,6 +45,8 @@ const I18N = {
     "policies.col.price": "Price",
     "policies.col.currency": "Currency",
     "policies.col.created": "Created",
+    // Header of the "valid from" (policy start) date in the Excel export.
+    "policies.col.validFrom": "Valid from",
     "policies.col.carNumber": "Car number",
     "policies.col.duration": "Duration",
     "policies.col.status": "Status",
@@ -256,6 +258,8 @@ const I18N = {
     "policies.col.price": "Цена",
     "policies.col.currency": "Валута",
     "policies.col.created": "Създадена",
+    // Header of the "valid from" (policy start) date in the Excel export.
+    "policies.col.validFrom": "Валиден от",
     "policies.col.carNumber": "Рег. номер",
     "policies.col.duration": "Срок",
     "policies.col.status": "Статус",
@@ -467,6 +471,8 @@ const I18N = {
     "policies.col.price": "Fiyat",
     "policies.col.currency": "Para birimi",
     "policies.col.created": "Oluşturuldu",
+    // Header of the "valid from" (policy start) date in the Excel export.
+    "policies.col.validFrom": "Geçerlilik başlangıcı",
     "policies.col.carNumber": "Plaka",
     "policies.col.duration": "Süre",
     "policies.col.status": "Durum",

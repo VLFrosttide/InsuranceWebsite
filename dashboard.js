@@ -1173,72 +1173,91 @@ PoliciesDateClear.addEventListener("click", () => {
   loadPolicies();
 });
 
-// Build an Excel (HTML table) document for a list of policies. Returns the
-// full HTML string. `hidePricing` mirrors the on-screen pricing visibility.
-function buildPoliciesExcel(policies, hidePricing) {
-  const textCell = (v) =>
-    '<td style=\'mso-number-format:"@";\'>' + escapeHtml(v) + "</td>";
+// --- Excel export -----------------------------------------------------------
+// "Policies since last payment" is exported as a real .xlsx workbook built by
+// xlsx.js - the same OOXML file the desktop client writes and its "Reconcile
+// daily report" reads (that feature cannot open the old .xls HTML table).
+//
+// The sheet is laid out the way the reconcile expects it: the first row names
+// the columns (the policy / blank / car / term / price / valid-from headers of
+// all three languages are recognised there), then one row per policy. The total
+// and the per-price breakdown follow below; the reconcile ignores those rows
+// because none of their policy, blank or car cells looks like a number.
+//
+// A policy's own valid-from date (StartDate) is exported, not its creation
+// timestamp: that is the date the reconcile compares a policy by, and for a
+// policy sold in advance the two are not the same day. Rows written before
+// StartDate existed fall back to their creation date.
+function policyExportDate(p) {
+  const raw = (p && (p.StartDate ?? p.startDate)) || (p && p.CreationDate) || "";
+  const d = toDate(raw);
+  if (!d) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "." + d.getFullYear();
+}
 
-  const headers = [
-    t("policies.col.policy"),
-    t("policies.col.blanc"),
-    t("policies.col.carNumber"),
-    t("policies.col.duration"),
+// A stored duration (days) in the shift-log shorthand the reconcile and the
+// daily reports use: 15 -> "15D", 30 -> "1M", 90 -> "3M". Anything else is
+// exported as written, so no information is dropped.
+function policyExportDuration(p) {
+  const raw = policyDuration(p);
+  const days = Number(raw);
+  if (!raw || !Number.isFinite(days)) return raw;
+  if (days === 15) return "15D";
+  if (days === 30) return "1M";
+  if (days === 90) return "3M";
+  return String(days);
+}
+
+// Build the export as the columns + rows an xlsx.js workbook takes.
+// `hidePricing` mirrors the on-screen pricing visibility: a broker whose
+// pricing is hidden gets no price, currency, total or breakdown, so the file
+// cannot leak amounts.
+function policiesExportSheet(policies, hidePricing) {
+  const columns = [
+    { label: t("policies.col.policy"), width: 16 },
+    { label: t("policies.col.blanc"), width: 14 },
+    { label: t("policies.col.carNumber"), width: 14 },
+    { label: t("policies.col.duration"), width: 9 },
   ];
   if (!hidePricing) {
-    headers.push(t("policies.col.price"), t("policies.col.currency"));
+    columns.push({ label: t("policies.col.price"), width: 10 });
+    columns.push({ label: t("policies.col.currency"), width: 9 });
   }
-  headers.push(t("policies.col.created"), t("policies.col.status"));
+  columns.push({ label: t("policies.col.validFrom"), width: 15 });
+  columns.push({ label: t("policies.col.status"), width: 12 });
+  const emptyRow = () => new Array(columns.length).fill("");
 
-  const headerHtml = headers
-    .map((h) => '<th style="font-weight:bold;">' + escapeHtml(h) + "</th>")
-    .join("");
+  const rows = policies.map((p) => {
+    const annulled = isPolicyAnnulled(p);
+    const row = [
+      String(p.PolicyNumber ?? ""),
+      String(p.BlancNumber ?? ""),
+      policyCarNumber(p),
+      policyExportDuration(p),
+    ];
+    if (!hidePricing) {
+      // An annulled policy contributes its live annulled price (the annulment
+      // fee); the rest of its price was refunded.
+      row.push(Math.round(policyEffectivePrice(p)));
+      row.push(String(p.CurrencyType ?? ""));
+    }
+    row.push(policyExportDate(p));
+    row.push(annulled ? t("policies.annulled") : "");
+    return row;
+  });
 
-  const bodyHtml = policies
-    .map((p) => {
-      const annulled = isPolicyAnnulled(p);
-      let cells =
-        textCell(p.PolicyNumber) +
-        textCell(p.BlancNumber) +
-        textCell(policyCarNumber(p)) +
-        textCell(policyDuration(p));
-      if (!hidePricing) {
-        // An annulled policy contributes its live annulled price (the annulment
-        // fee); the rest of its price was refunded.
-        cells +=
-          '<td style=\'mso-number-format:"0";\'>' +
-          Math.round(policyEffectivePrice(p)) +
-          "</td>" +
-          textCell(p.CurrencyType);
-      }
-      cells +=
-        textCell(formatDate(p.CreationDate)) +
-        textCell(annulled ? t("policies.annulled") : "");
-      return (
-        "<tr" +
-        (annulled ? ' style="color:#9ca3af;"' : "") +
-        ">" +
-        cells +
-        "</tr>"
-      );
-    })
-    .join("");
-
-  let totalHtml = "";
   if (!hidePricing) {
     const total = policies.reduce((sum, p) => sum + policyEffectivePrice(p), 0);
-    totalHtml =
-      "<tr style='font-weight:bold;'>" +
-      '<td colspan="4">' + escapeHtml(t("policies.totalSum")) + "</td>" +
-      '<td style=\'mso-number-format:"0";\'>' + Math.round(total) + "</td>" +
-      "<td></td><td></td><td></td>" +
-      "</tr>";
+    const totalRow = emptyRow();
+    totalRow[0] = t("policies.totalSum");
+    totalRow[4] = Math.round(total);
+    rows.push(totalRow);
   }
 
   // How many policies of each price there are (e.g. "10× 19 EUR"), listed under
   // the total so the export carries the same summary as the panel. Annulled
   // policies are listed apart, at their live annulled price.
-  let breakdownHtml = "";
   const breakdownSections = hidePricing
     ? []
     : [
@@ -1251,51 +1270,31 @@ function buildPoliciesExcel(policies, hidePricing) {
           items: policiesAnnulledBreakdownItems(policies),
         },
       ];
-  const colspan = headers.length;
   for (const section of breakdownSections) {
     if (!section.items.length) continue;
-    breakdownHtml +=
-      '<tr><td colspan="' +
-      colspan +
-      '" style="font-weight:bold; padding-top:12px;">' +
-      escapeHtml(section.title) +
-      "</td></tr>" +
-      section.items
-        .map(
-          (item) =>
-            '<tr><td colspan="' +
-            colspan +
-            '" style=\'mso-number-format:"@";\'>' +
-            escapeHtml(item) +
-            "</td></tr>"
-        )
-        .join("");
+    const titleRow = emptyRow();
+    titleRow[0] = section.title;
+    rows.push(titleRow);
+    for (const item of section.items) {
+      const itemRow = emptyRow();
+      itemRow[0] = item;
+      rows.push(itemRow);
+    }
   }
 
-  return (
-    '<html xmlns:o="urn:schemas-microsoft-com:office:office" ' +
-    'xmlns:x="urn:schemas-microsoft-com:office:excel" ' +
-    'xmlns="http://www.w3.org/TR/REC-html40">' +
-    '<head><meta charset="UTF-8">' +
-    "<!--[if gte mso 9]><xml>" +
-    "<x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>" +
-    "<x:Name>Policies</x:Name>" +
-    "<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>" +
-    "</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook>" +
-    "</xml><![endif]-->" +
-    "</head><body><table>" +
-    "<tr>" +
-    headerHtml +
-    "</tr>" +
-    bodyHtml +
-    totalHtml +
-    breakdownHtml +
-    "</table></body></html>"
-  );
+  return { columns, rows };
 }
 
-function downloadExcel(html, filename) {
-  const blob = new Blob([html], { type: "application/vnd.ms-excel" });
+// Save a workbook built by policiesExportSheet() as a real .xlsx file.
+function downloadSpreadsheet(sheet, filename) {
+  const bytes = buildXlsxFile({
+    sheetName: "Policies",
+    columns: sheet.columns,
+    rows: sheet.rows,
+  });
+  const blob = new Blob([bytes], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -1310,23 +1309,24 @@ function downloadExcel(html, filename) {
 // custom range is named after its dates.
 function policiesExportName() {
   if (isDefaultPoliciesRange() || !policiesRange.from) {
-    return "policies-since-last-payment.xls";
+    return "policies-since-last-payment.xlsx";
   }
   return (
     "policies-" +
     policiesRange.from +
     "-to-" +
     (policiesRange.to || localDateString()) +
-    ".xls"
+    ".xlsx"
   );
 }
 
-// Download the currently visible "Policies since last payment" rows as an
-// Excel file. Uses Excel's HTML table format so the export works without any
-// third-party library, and forces text cells so leading zeros are preserved.
+// Download the currently visible "Policies since last payment" rows as a real
+// Excel (.xlsx) workbook, so the file opens in every spreadsheet program and
+// the desktop's "Reconcile daily report" can read it back. Text cells keep the
+// leading zeros of the policy and blanc numbers.
 function exportPoliciesExcel() {
-  downloadExcel(
-    buildPoliciesExcel(sortedPolicies(), policiesHidePricing),
+  downloadSpreadsheet(
+    policiesExportSheet(sortedPolicies(), policiesHidePricing),
     policiesExportName()
   );
 }
@@ -2233,9 +2233,9 @@ async function exportUnderlingExcel(u, btn) {
       data.hidePricing !== undefined
         ? Boolean(data.hidePricing)
         : isPricingHidden(u);
-    downloadExcel(
-      buildPoliciesExcel(policies, hidePricing),
-      "policies-" + (underlingExcelName(u.Name) || u.id) + ".xls"
+    downloadSpreadsheet(
+      policiesExportSheet(policies, hidePricing),
+      "policies-" + (underlingExcelName(u.Name) || u.id) + ".xlsx"
     );
   } catch (err) {
     alert(err.message || t("policies.loadFailed"));
