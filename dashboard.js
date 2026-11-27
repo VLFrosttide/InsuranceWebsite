@@ -710,6 +710,40 @@ ReportTo.addEventListener("change", loadReport);
 ReportFrom.addEventListener("change", loadCashInflow);
 ReportTo.addEventListener("change", loadCashInflow);
 
+// --- Cash inflow report: fold/unfold -----------------------------------------
+// The block is a native <details>, so clicking its title folds the per-broker
+// figures away and the browser handles the keyboard and the announced state.
+// Only the chosen state is remembered here, so whoever does not need the
+// figures keeps them out of the way on the next visit; the first visit opens
+// them (the markup ships with `open`).
+const CashInflowPanel = document.getElementById("CashInflowPanel");
+const CASH_INFLOW_OPEN_KEY = "cashInflowOpen";
+
+function readCashInflowOpen() {
+  try {
+    return localStorage.getItem(CASH_INFLOW_OPEN_KEY) !== "0";
+  } catch (err) {
+    // Storage can be blocked (private mode): the block simply stays open.
+    return true;
+  }
+}
+
+if (CashInflowPanel) {
+  CashInflowPanel.open = readCashInflowOpen();
+  // The glossary <details> inside the block fires toggle events as well.
+  CashInflowPanel.addEventListener("toggle", (event) => {
+    if (event.target !== CashInflowPanel) return;
+    try {
+      localStorage.setItem(
+        CASH_INFLOW_OPEN_KEY,
+        CashInflowPanel.open ? "1" : "0"
+      );
+    } catch (err) {
+      // Persisting is a nicety; folding still works without it.
+    }
+  });
+}
+
 // --- Policies panel date range ------------------------------------------------
 //
 // The panel defaults to "since the last payment" (the start of the current

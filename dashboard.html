@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="title.dashboard">Broker Bi-Weekly Report</title>
-    <link rel="stylesheet" href="style.css?v=5"/>
+    <link rel="stylesheet" href="style.css?v=6"/>
 </head>
 <body class="app-body">
     <header class="topbar">
@@ -69,8 +69,13 @@
         </div>
         <p id="ReportMsg" class="msg report-msg" role="alert" aria-live="polite"></p>
 
-        <div class="report-cashinflow">
-            <h3 class="report-subtitle" data-i18n="report.cashInflow.title">Cash inflow report</h3>
+        <details id="CashInflowPanel" class="report-cashinflow" open>
+            <summary>
+                <h3 class="report-subtitle">
+                    <span class="report-subtitle-chevron" aria-hidden="true"></span>
+                    <span data-i18n="report.cashInflow.title">Cash inflow report</span>
+                </h3>
+            </summary>
             <details class="cashinflow-help">
                 <summary data-i18n="report.cashInflow.help.toggle">What do these numbers mean?</summary>
                 <dl class="cashinflow-help-list">
@@ -94,7 +99,7 @@
             </details>
             <p id="CashInflowMsg" class="msg report-msg" role="alert" aria-live="polite"></p>
             <div id="CashInflowGrid" class="cashinflow-grid"></div>
-        </div>
+        </details>
     </section>
 
     <main class="layout">

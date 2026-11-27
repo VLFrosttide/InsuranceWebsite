@@ -500,10 +500,64 @@ body {
   margin: 12px 0 0;
 }
 
+/* The whole cash-inflow block is a native <details>: clicking its title folds
+   the figures away, with the keyboard and screen-reader behaviour the browser
+   already provides. dashboard.js remembers the state that was chosen. */
 .report-cashinflow {
   margin-top: 18px;
   padding-top: 18px;
   border-top: 1px solid var(--border);
+}
+
+/* The title line is the toggle. The native triangle is replaced by a chevron
+   so the title keeps the site's look (uppercase, muted, small). */
+.report-cashinflow > summary {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 6px;
+}
+
+.report-cashinflow > summary::-webkit-details-marker {
+  display: none;
+}
+
+.report-cashinflow > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.report-cashinflow > summary:hover .report-subtitle {
+  color: var(--text);
+}
+
+.report-cashinflow > summary .report-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.report-cashinflow:not([open]) > summary .report-subtitle {
+  margin-bottom: 0;
+}
+
+/* A small triangle: it points down while the block is open and to the right
+   once it is folded. */
+.report-subtitle-chevron {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  transition: transform 0.15s ease;
+}
+
+.report-cashinflow:not([open]) .report-subtitle-chevron {
+  transform: rotate(-90deg);
 }
 
 .report-subtitle {
