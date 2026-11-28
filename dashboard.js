@@ -1218,16 +1218,38 @@ PoliciesDateClear.addEventListener("click", () => {
 // and the per-price breakdown follow below; the reconcile ignores those rows
 // because none of their policy, blank or car cells looks like a number.
 //
+// A date cell as the export shows it: "dd.mm.yyyy" (a bare string, so the
+// reconcile reads it exactly as it was written).
+function policyExportFormatDate(raw) {
+  const d = toDate(raw);
+  if (!d) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "." + d.getFullYear();
+}
+
 // A policy's own valid-from date (StartDate) is exported, not its creation
 // timestamp: that is the date the reconcile compares a policy by, and for a
 // policy sold in advance the two are not the same day. Rows written before
 // StartDate existed fall back to their creation date.
 function policyExportDate(p) {
   const raw = (p && (p.StartDate ?? p.startDate)) || (p && p.CreationDate) || "";
-  const d = toDate(raw);
-  if (!d) return "";
-  const pad = (n) => String(n).padStart(2, "0");
-  return pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "." + d.getFullYear();
+  return policyExportFormatDate(raw);
+}
+
+// When the policy was created (sold). Kept as a column of its own next to the
+// valid-from date above: for a policy sold in advance the two differ, and the
+// broker needs the day the policy was written.
+function policyExportCreatedDate(p) {
+  if (!p) return "";
+  const raw =
+    p.CreationDate ??
+    p.creationDate ??
+    p.CreatedAt ??
+    p.createdAt ??
+    p.CreatedDate ??
+    p.createdDate ??
+    "";
+  return policyExportFormatDate(raw);
 }
 
 // A stored duration (days) in the shift-log shorthand the reconcile and the
@@ -1260,6 +1282,9 @@ function policiesExportSheet(policies, hidePricing) {
   }
   columns.push({ label: t("policies.col.validFrom"), width: 15 });
   columns.push({ label: t("policies.col.status"), width: 12 });
+  // Extra columns (created, and anything added later) come after the ones the
+  // reconcile looks for, so its header-based column lookup is unaffected.
+  columns.push({ label: t("policies.col.created"), width: 12 });
   const emptyRow = () => new Array(columns.length).fill("");
 
   const rows = policies.map((p) => {
@@ -1278,6 +1303,8 @@ function policiesExportSheet(policies, hidePricing) {
     }
     row.push(policyExportDate(p));
     row.push(annulled ? t("policies.annulled") : "");
+    // The day the policy was written, separately from its valid-from date.
+    row.push(policyExportCreatedDate(p));
     return row;
   });
 
