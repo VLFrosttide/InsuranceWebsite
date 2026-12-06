@@ -410,6 +410,23 @@ body {
   font-weight: 700;
 }
 
+/* The sign of the balance decides the colour: money on account against money
+   still owed. */
+.stat-value.pos {
+  color: var(--success);
+}
+
+.stat-value.neg {
+  color: var(--danger);
+}
+
+/* One line under the balance saying what it covers (see renderBalanceStat). */
+.stat-hint {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
 .table-wrap {
   overflow-x: auto;
 }
@@ -998,6 +1015,13 @@ body {
   color: #bae6fd;
 }
 
+/* A bill the broker's prepayments already cover in full: nothing to pay. */
+.banner.success {
+  background: rgba(53, 208, 127, 0.12);
+  border-color: rgba(53, 208, 127, 0.45);
+  color: #a7f3cf;
+}
+
 .banner.warn {
   background: rgba(250, 204, 21, 0.1);
   border-color: rgba(250, 204, 21, 0.45);
@@ -1070,6 +1094,14 @@ body {
 /* Dim the table while the payment history is being fetched. */
 .payments-panel.is-loading .table-wrap {
   opacity: 0.55;
+}
+
+/* Where the credit in the balance comes from (payments handed over in advance). */
+.payments-credit-note {
+  margin: -4px 0 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .payments-head {
@@ -1859,6 +1891,51 @@ button,
 /* A period that was folded into a newer bill is history, not something to pay. */
 .bill-row.is-carried td {
   opacity: 0.65;
+}
+
+/* The two credit columns exist only for a broker whose prepayments cover part of
+   a bill (`has-credit` on #BillsPanel, set by renderBills). Without it the table
+   keeps its five columns, so a broker without credit sees the same table as
+   before. */
+#BillsPanel .bills-credit-col {
+  display: none;
+}
+
+#BillsPanel.has-credit .bills-credit-col {
+  display: table-cell;
+}
+
+/* The prepayments already cover the whole bill. */
+.bill-status.is-credit {
+  color: #35d07f;
+  border-color: rgba(53, 208, 127, 0.55);
+  background: rgba(53, 208, 127, 0.16);
+}
+
+/* The prepayments cover part of it and the rest is due. */
+.bill-status.is-partial {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.14);
+}
+
+/* A bill that asks more than the policies in it: the office has to correct it. */
+.bill-status.is-anomaly {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(248, 113, 113, 0.14);
+}
+
+.bill-row.is-covered td {
+  opacity: 0.9;
+}
+
+/* The note under the bills table: part of the balance is not billed yet. */
+.bills-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 

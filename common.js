@@ -238,6 +238,23 @@ function formatDotDate(v) {
   return p(d.getDate()) + "." + p(d.getMonth() + 1) + "." + String(d.getFullYear()).slice(-2);
 }
 
+// "17.12.26 23:59" — the last moment of a day. The server's grace runs through
+// 23:59:59 (Requests/PaymentSchedule.js), so a deadline shown as a bare day
+// would read as if the whole day after it were still payable.
+function formatDayEnd(v) {
+  const d = toDate(v);
+  if (!d) return String(v || "");
+  return formatDotDate(d) + " 23:59";
+}
+
+// "18.12.26 00:00" — the first moment of a day. The cut-off starts at 00:00, so
+// the day it names is already blocked, not the one before it.
+function formatDayStart(v) {
+  const d = toDate(v);
+  if (!d) return String(v || "");
+  return formatDotDate(d) + " 00:00";
+}
+
 const MONTH_NAMES = {
   en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
   bg: ["януари", "февруари", "март", "април", "май", "юни", "юли", "август", "септември", "октомври", "ноември", "декември"],
