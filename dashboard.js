@@ -36,6 +36,9 @@ const PaymentsCount = document.getElementById("PaymentsCount");
 const PaymentsTotal = document.getElementById("PaymentsTotal");
 const PoliciesBtn = document.getElementById("PoliciesBtn");
 const PaymentBanner = document.getElementById("PaymentBanner");
+const BillRows = document.getElementById("BillRows");
+const BillsCount = document.getElementById("BillsCount");
+const BillsTotal = document.getElementById("BillsTotal");
 const PoliciesPanel = document.getElementById("PoliciesPanel");
 const PoliciesRows = document.getElementById("PoliciesRows");
 const PoliciesSince = document.getElementById("PoliciesSince");
@@ -134,37 +137,153 @@ function renderBrokerList() {
   }
 }
 
+// --- Bills -------------------------------------------------------------------
+// The bill of a period is what the broker pays: the policies of the period plus
+// whatever was still unpaid from earlier periods (the server folds the earlier
+// bills into the newest one and marks them `carried`). The page shows them next
+// to the periods and the banner warns with the unpaid one.
+const billsById = new Map();
+
+// The bill the broker still has to pay, newest first (only an open bill with
+// money on it is payable - a carried or settled one is history).
+function unpaidBillFor(brokerId) {
+  const data = billsById.get(Number(brokerId));
+  const bills = (data && data.bills) || [];
+  return (
+    bills.find(
+      (bill) => bill.status === "open" && Number(bill.amount) > 0
+    ) || null
+  );
+}
+
+function billStatusKey(bill) {
+  const status = String((bill && bill.status) || "open");
+  if (status === "paid") return "bills.status.paid";
+  if (status === "carried") return "bills.status.carried";
+  const adjusted =
+    bill.originalAmount !== null && bill.originalAmount !== undefined;
+  return status === "open" && adjusted ? "bills.status.adjusted" : "bills.status.open";
+}
+
+function renderBills(data) {
+  if (!BillRows) return;
+  const bills = (data && data.bills) || [];
+  BillRows.innerHTML = "";
+  let owed = 0;
+
+  for (const bill of bills) {
+    const period = periodFor(bill.periodStart);
+    if (bill.status === "open") owed += Number(bill.amount) || 0;
+    const row = document.createElement("tr");
+    row.className = "bill-row is-" + String(bill.status || "open");
+    row.innerHTML =
+      "<td>" +
+      escapeHtml(
+        period
+          ? t("table.periodRange", {
+              from: formatDotDate(period.start),
+              to: formatDotDate(period.end),
+            })
+          : "—"
+      ) +
+      "</td>" +
+      "<td>" +
+      escapeHtml(period ? formatDotDate(period.dueBy) : "—") +
+      "</td>" +
+      '<td class="num">' +
+      Number(bill.policyCount || 0) +
+      "</td>" +
+      '<td class="num">' +
+      formatMoney(bill.amount) +
+      "</td>" +
+      '<td><span class="bill-status is-' +
+      escapeHtml(String(bill.status || "open")) +
+      '">' +
+      escapeHtml(t(billStatusKey(bill))) +
+      "</span></td>";
+    BillRows.appendChild(row);
+  }
+
+  if (bills.length === 0) {
+    const row = document.createElement("tr");
+    row.innerHTML =
+      '<td colspan="5" class="policies-empty">' +
+      escapeHtml(data && data.error ? t("bills.loadFailed") : t("bills.empty")) +
+      "</td>";
+    BillRows.appendChild(row);
+  }
+
+  if (BillsCount) BillsCount.textContent = t("bills.count", { n: bills.length });
+  if (BillsTotal) BillsTotal.textContent = formatMoney(owed);
+}
+
+async function loadBrokerBills(brokerId) {
+  const id = Number(brokerId);
+  try {
+    const data = await api("/brokers/" + id + "/bills");
+    billsById.set(id, data || { bills: [] });
+  } catch (err) {
+    console.error("Failed to load the bills:", err);
+    billsById.set(id, { bills: [], error: true });
+  }
+  const data = billsById.get(id);
+  renderBills(data);
+  return data;
+}
+
 function renderBanner(b) {
   if (!PaymentBanner) return;
-  if (!schedule || isPricingHidden(b)) {
+  if (isPricingHidden(b)) {
     PaymentBanner.hidden = true;
     return;
   }
-  const balance = Number(b.CashBalance || 0);
-  const money = formatMoney(balance);
+
+  const bill = unpaidBillFor(b.id);
+  // Bill periods come from the bill itself; without one, the running period.
+  const period =
+    (bill && periodFor(bill.periodStart)) ||
+    (schedule && schedule.periodStart
+      ? periodFor(schedule.periodStart)
+      : currentPeriod());
+  const range = period
+    ? formatDateRangeHuman(period.start, period.end)
+    : "";
 
   let message = "";
   let variant = "";
-  let cutoffLabel = "";
+  let note = "";
 
   if (b.cutOff) {
     variant = "danger";
-    message = t("banner.cutOff", { balance: money });
-  } else if (balance < 0) {
+    message = bill
+      ? t("banner.cutOffBill", {
+          range,
+          amount: formatMoney(bill.amount),
+          since: formatDate(b.billCutOffAt || period.cutOffFrom),
+        })
+      : t("banner.cutOffManual", {});
+    note = t("banner.cutOffHint");
+  } else if (bill) {
     variant = "warn";
-    message = t("banner.negative", {
-      balance: money,
-      windowEnd: formatDate(schedule.windowEnd),
-      cutoff: formatDate(schedule.cutoff),
+    message = t("banner.billDue", {
+      range,
+      amount: formatMoney(bill.amount),
+      dueBy: formatDate(period.dueBy),
+      cutOff: formatDate(period.cutOffFrom),
     });
+    // Money carried in from earlier periods explains a total that is larger
+    // than the period's own policies.
+    note =
+      Number(bill.carriedOver) > 0
+        ? t("banner.carried", { carried: formatMoney(bill.carriedOver) })
+        : t("banner.cutOffHint");
   } else {
     variant = "info";
-    message = t("banner.info", {
-      range: formatDateRangeHuman(schedule.windowStart, schedule.windowEnd),
+    message = t("banner.cycle", {
+      range,
+      issued: formatDate(period.cutoff),
+      dueBy: formatDate(period.dueBy),
     });
-    cutoffLabel = schedule.cutoff
-      ? t("banner.cutoffLabel", { date: formatDateLong(schedule.cutoff) })
-      : "";
   }
 
   PaymentBanner.className = "banner " + variant;
@@ -175,13 +294,11 @@ function renderBanner(b) {
   line.textContent = message;
   PaymentBanner.appendChild(line);
 
-  if (cutoffLabel) {
-    const cutoff = document.createElement("div");
-    cutoff.className = "banner-cutoff";
-    cutoff.textContent = cutoffLabel;
-    cutoff.setAttribute("data-tooltip", t("banner.cutoffHint"));
-    cutoff.setAttribute("tabindex", "0");
-    PaymentBanner.appendChild(cutoff);
+  if (note) {
+    const noteLine = document.createElement("div");
+    noteLine.className = "banner-cutoff";
+    noteLine.textContent = note;
+    PaymentBanner.appendChild(noteLine);
   }
 
   PaymentBanner.hidden = false;
@@ -262,16 +379,75 @@ function normalizePayments(data) {
   };
 }
 
-// Default range = the current biweekly payment window; fall back to the last
-// two weeks when no schedule is available yet.
+// --- Payment periods --------------------------------------------------------
+// A bill is issued on the 1st and on the 15th, so a period is the half of a
+// month: 1..14 is billed on the 15th, 15..month end on the 1st of the next
+// month. The rule belongs to the server
+// (InsuranceServer/Requests/PaymentSchedule.js); it is repeated here in a few
+// lines so the page can label, page and default to periods without a call.
+function periodStartForDay(value) {
+  const d = toDate(value);
+  if (!d) return "";
+  return localDateString(
+    new Date(d.getFullYear(), d.getMonth(), d.getDate() <= 14 ? 1 : 15)
+  );
+}
+
+// The period a day (or a period start) belongs to, with its deadline dates.
+function periodFor(value) {
+  const d = toDate(value);
+  if (!d) return null;
+  const firstHalf = d.getDate() <= 14;
+  const y = d.getFullYear();
+  const m = d.getMonth();
+  const start = new Date(y, m, firstHalf ? 1 : 15);
+  const end = firstHalf ? new Date(y, m, 14) : new Date(y, m + 1, 0);
+  // Issued on the 15th (first half) or on the 1st of the next month.
+  const cutoff = firstHalf ? new Date(y, m, 15) : new Date(y, m + 1, 1);
+  // Three days to pay, counting the issue day.
+  const dueBy = new Date(cutoff);
+  dueBy.setDate(dueBy.getDate() + 2);
+  const cutOffFrom = new Date(cutoff);
+  cutOffFrom.setDate(cutOffFrom.getDate() + 3);
+  return {
+    start: localDateString(start),
+    end: localDateString(end),
+    cutoff: localDateString(cutoff),
+    dueBy: localDateString(dueBy),
+    cutOffFrom: localDateString(cutOffFrom),
+  };
+}
+
+function nextPeriodStartOf(startYmd) {
+  const d = toDate(startYmd);
+  if (!d) return "";
+  return d.getDate() <= 14
+    ? localDateString(new Date(d.getFullYear(), d.getMonth(), 15))
+    : localDateString(new Date(d.getFullYear(), d.getMonth() + 1, 1));
+}
+
+function previousPeriodStartOf(startYmd) {
+  const d = toDate(startYmd);
+  if (!d) return "";
+  return d.getDate() <= 14
+    ? localDateString(new Date(d.getFullYear(), d.getMonth() - 1, 15))
+    : localDateString(new Date(d.getFullYear(), d.getMonth(), 1));
+}
+
+// The period running today (used until the server's schedule arrives).
+function currentPeriod() {
+  return periodFor(localDateString(new Date()));
+}
+
+// The period a report defaults to: the one that is running now, which is what a
+// broker reads a report for. (The old window was the payment window, which is
+// now only three days long: the issue day plus the grace.)
 function defaultReportRange() {
-  const start = schedule && schedule.windowStart ? toDate(schedule.windowStart) : null;
-  const end = schedule && schedule.windowEnd ? toDate(schedule.windowEnd) : null;
-  if (start && end) return { from: localDateString(start), to: localDateString(end) };
-  const e = new Date();
-  const s = new Date();
-  s.setDate(e.getDate() - 13);
-  return { from: localDateString(s), to: localDateString(e) };
+  if (schedule && schedule.periodStart && schedule.periodEnd) {
+    return { from: schedule.periodStart, to: schedule.periodEnd };
+  }
+  const p = currentPeriod();
+  return { from: p.start, to: p.end };
 }
 
 async function loadReport() {
@@ -1440,6 +1616,9 @@ async function selectBroker(id) {
   TotalPolicies.textContent = totalPolicies;
   StatPolicies.textContent = totalPolicies;
 
+  // Bills first: the banner speaks about the unpaid one, and the table shows
+  // them next to the periods they cover.
+  await loadBrokerBills(id);
   renderBanner(b);
   InactivePoliciesPanel.classList.add("hidden");
   if (!sameBroker) resetPoliciesRange();
@@ -1668,7 +1847,7 @@ async function load() {
     const data = await api("/brokers/biweekly");
     brokers = data.brokers || [];
     schedule = data.schedule || null;
-    // The sub-brokers report is scoped to the current bi-weekly cycle, which
+    // The sub-brokers report is scoped to the current payment period, which
     // is only known once the schedule above has loaded.
     if (isBroker) await loadUnderlings();
     renderBrokerList();
@@ -2147,27 +2326,23 @@ const myBrokerId = getBrokerId() ? Number(getBrokerId()) : null;
 let pricingTarget = null; // { id, name }
 let pricingData = null;   // { vehicleType: { duration: price } }
 
-// The date inputs default to the current bi-weekly payment cycle. Once the
+// The date inputs default to the payment period that is running now. Once the
 // user picks dates this is set, so later reloads (language change, pricing
-// save) keep their range instead of snapping back to the cycle.
+// save) keep their range instead of snapping back to the period.
 let underlingsRangeTouched = false;
 
-// The current bi-weekly payment cycle (the 14 days that settle on the next
-// cutoff). Until the schedule has loaded, fall back to the last two weeks.
+// The current payment period (1..14 or 15..month end). Until the server's
+// schedule has loaded, it is worked out from today's date.
 function defaultUnderlingRange() {
-  const start =
-    schedule && schedule.periodStart ? toDate(schedule.periodStart) : null;
-  const end = schedule && schedule.periodEnd ? toDate(schedule.periodEnd) : null;
-  if (start && end) {
-    return { from: localDateString(start), to: localDateString(end) };
+  if (schedule && schedule.periodStart && schedule.periodEnd) {
+    return { from: schedule.periodStart, to: schedule.periodEnd };
   }
-  const e = new Date();
-  const s = new Date();
-  s.setDate(e.getDate() - 13);
-  return { from: localDateString(s), to: localDateString(e) };
+  const p = currentPeriod();
+  return { from: p.start, to: p.end };
 }
 
-// Length of one payment cycle in days, as reported by the server (14).
+// Length of the period the page is showing, as reported by the server. Kept for
+// callers that still ask for a number; a period is 14 to 17 days long now.
 function underlingCycleDays() {
   const days = Number(schedule && schedule.periodLengthDays);
   return Number.isFinite(days) && days > 0 ? days : 14;
@@ -2212,19 +2387,20 @@ function localizeUnderlingCycleArrows() {
   }
 }
 
-// Move the whole From/To range exactly one payment cycle back (-1) or
-// forward (+1).
+// Move the whole From/To range exactly one payment period back (-1) or forward
+// (+1). Periods are calendar halves of a month, so their lengths differ (14 to
+// 17 days): the next period is not "the same dates plus two weeks".
 function shiftUnderlingsCycle(direction) {
   if (!UnderlingFrom || !UnderlingTo) return;
   const fallback = defaultUnderlingRange();
-  const from = toDate(UnderlingFrom.value || fallback.from);
-  const to = toDate(UnderlingTo.value || fallback.to);
-  if (!from || !to) return;
-  const days = underlingCycleDays() * direction;
-  from.setDate(from.getDate() + days);
-  to.setDate(to.getDate() + days);
-  UnderlingFrom.value = localDateString(from);
-  UnderlingTo.value = localDateString(to);
+  const from = UnderlingFrom.value || fallback.from;
+  if (!toDate(from)) return;
+  const start =
+    direction > 0 ? nextPeriodStartOf(from) : previousPeriodStartOf(from);
+  const p = periodFor(start);
+  if (!p) return;
+  UnderlingFrom.value = p.start;
+  UnderlingTo.value = p.end;
   underlingsRangeTouched = true;
   updateUnderlingCycleButtons();
   loadUnderlings();

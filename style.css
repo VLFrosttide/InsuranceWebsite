@@ -1826,3 +1826,39 @@ button,
   overflow: auto;
 }
 
+/* ---------------------------------------------------------------------------
+   Bills
+   The bill table reuses the payments panel; only the status chip and the
+   "carried" (already included in a later bill) rows are new.
+   --------------------------------------------------------------------------- */
+.bill-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.bill-status.is-open {
+  color: #f0b429;
+  border-color: rgba(240, 180, 41, 0.45);
+  background: rgba(240, 180, 41, 0.12);
+}
+.bill-status.is-paid {
+  color: #35d07f;
+  border-color: rgba(53, 208, 127, 0.4);
+  background: rgba(53, 208, 127, 0.12);
+}
+.bill-status.is-carried {
+  color: var(--muted);
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.1);
+}
+/* A period that was folded into a newer bill is history, not something to pay. */
+.bill-row.is-carried td {
+  opacity: 0.65;
+}
+
+

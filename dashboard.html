@@ -110,7 +110,7 @@
         </aside>
 
         <section class="content">
-            <div id="EmptyState" class="empty hidden" data-i18n="empty.selectBroker">Select a broker to view its bi-weekly data.</div>
+            <div id="EmptyState" class="empty hidden" data-i18n="empty.selectBroker">Select a broker to view its bills and payment data.</div>
 
             <div id="Detail" class="detail hidden">
                 <div class="detail-head">
@@ -142,7 +142,7 @@
                     <table class="report-table">
                         <thead>
                             <tr>
-                                <th data-i18n="table.period">Period (2 weeks)</th>
+                                <th data-i18n="table.period">Period</th>
                                 <th class="num" data-i18n="table.policies">Policies</th>
                             </tr>
                         </thead>
@@ -154,6 +154,36 @@
                             </tr>
                         </tfoot>
                     </table>
+                </div>
+
+                <div id="BillsPanel" class="payments-panel">
+                    <div class="payments-head">
+                        <div class="payments-title">
+                            <h3 data-i18n="bills.title">Bills</h3>
+                            <span id="BillsCount" class="payments-count"></span>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="report-table">
+                            <thead>
+                                <tr>
+                                    <th data-i18n="bills.col.period">Period</th>
+                                    <th data-i18n="bills.col.due">Pay by</th>
+                                    <th class="num" data-i18n="bills.col.policies">Policies</th>
+                                    <th class="num" data-i18n="bills.col.amount">Total</th>
+                                    <th data-i18n="bills.col.status">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="BillRows"></tbody>
+                            <tfoot>
+                                <tr>
+                                    <th colspan="3" data-i18n="bills.total">Owed now</th>
+                                    <th class="num" id="BillsTotal"></th>
+                                    <th></th>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
                 </div>
 
                 <div id="PaymentsPanel" class="payments-panel">
