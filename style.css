@@ -1034,6 +1034,28 @@ body {
   color: #fecaca;
 }
 
+/* Deadline lines under the banner. The line itself stays gold and bold; the
+   dates get their own, larger type (.banner-date) because they are the part the
+   broker has to read at a glance. */
+.banner-deadline {
+  margin-top: 10px;
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.banner-date {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* A plain line: the "all settled" confirmation, or the consequence of a block. */
+.banner-note {
+  margin-top: 10px;
+  font-weight: 600;
+}
+
 .banner-cutoff {
   margin-top: 10px;
   color: #fbbf24;
@@ -1323,7 +1345,9 @@ button,
 .login-subtitle,
 .login-card label,
 .policies-head h3,
-.banner-cutoff {
+.banner-cutoff,
+.banner-deadline,
+.banner-note {
   -webkit-user-select: none;
   -moz-user-select: none;
   user-select: none;

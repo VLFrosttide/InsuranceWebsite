@@ -541,6 +541,17 @@ async function loadBrokerBills(brokerId) {
   return data;
 }
 
+// A banner note line: the translated text with its one date wrapped, so the date
+// stands out (style.css - .banner-date). Everything is escaped first; the span
+// is the only markup that comes out.
+function noteHtml(text, date) {
+  const safe = escapeHtml(text);
+  const day = date ? escapeHtml(date) : "";
+  return day
+    ? safe.split(day).join('<span class="banner-date">' + day + "</span>")
+    : safe;
+}
+
 function renderBanner(b) {
   if (!PaymentBanner) return;
   if (isPricingHidden(b)) {
@@ -575,13 +586,12 @@ function renderBanner(b) {
     : range;
   // A legacy bill has no payment window, so there is nothing to count down.
   const hasWindow = Boolean(period.cutOffFrom);
-  // Both halves of the payment window, with their exact boundaries: the grace
-  // starts at 00:00 on the issue day and runs through 23:59 of the last grace
-  // day, and the broker is cut off from 00:00 the day after.
+  // The two days of the payment window. The times live in the copy itself (23:59
+  // and 00:00), so only the days are formatted here, and with the full year: the
+  // broker has to read them at a glance.
   const grace = {
-    graceFrom: formatDayStart(period.cutoff),
-    graceTo: formatDayEnd(period.dueBy),
-    cutOff: formatDayStart(period.cutOffFrom),
+    dueDate: formatDotDateFull(period.dueBy),
+    cutOffDate: formatDotDateFull(period.cutOffFrom),
   };
   // The sweep latches the automatic block within a quarter of an hour of the
   // grace ending, so the page works the "grace is over" state out itself
@@ -604,7 +614,10 @@ function renderBanner(b) {
 
   let message = "";
   let variant = "";
+  // Lines under the message. `cls` picks the style, `date` is the one date the
+  // line emphasises, `tooltip` the hint shown on hover/focus.
   const notes = [];
+  const hint = t("banner.cutoffHint");
 
   if (b.cutOff) {
     variant = "danger";
@@ -617,7 +630,7 @@ function renderBanner(b) {
       message = t("banner.cutOffBill", {
         range: cut ? formatDateRangeHuman(cut.start, cut.end) : range,
         amount: formatMoney(owedAmount),
-        since: formatDate(
+        since: formatDotDateFull(
           b.billCutOffAt || (cut && cut.cutOffFrom) || period.cutOffFrom
         ),
       });
@@ -627,11 +640,12 @@ function renderBanner(b) {
     // broker can still be cut off: say what the credit covers, but never claim
     // the block lifts on its own.
     if (alloc.hasCredit) {
-      notes.push(
-        t("banner.creditCutOff", { covered: formatMoney(alloc.covered) })
-      );
+      notes.push({
+        text: t("banner.creditCutOff", { covered: formatMoney(alloc.covered) }),
+        tooltip: hint,
+      });
     }
-    notes.push(t("banner.cutoffHint"));
+    notes.push({ text: hint, cls: "banner-note" });
   } else if (owes) {
     if (alloc.hasCredit && payable <= 0.5) {
       // Every open bill is already paid for by what the broker handed over; the
@@ -694,11 +708,26 @@ function renderBanner(b) {
     // Money carried in from earlier periods explains a total that is larger
     // than the period's own policies.
     if (Number(owedBill && owedBill.carriedOver) > 0) {
-      notes.push(
-        t("banner.carried", { carried: formatMoney(owedBill.carriedOver) })
-      );
+      notes.push({
+        text: t("banner.carried", { carried: formatMoney(owedBill.carriedOver) }),
+        tooltip: hint,
+      });
     }
-    if (hasWindow && payable > 0.5) notes.push(t("banner.graceWindow", grace));
+    // The deadline and what missing it means. Said only while the window is
+    // really open: once it has lapsed the banner is red and names the deadline
+    // itself, so a "please pay by" line would already be stale.
+    if (hasWindow && !graceOver && payable > 0.5) {
+      notes.push({
+        text: t("banner.payBy", { dueDate: grace.dueDate }),
+        date: grace.dueDate,
+        cls: "banner-deadline",
+      });
+      notes.push({
+        text: t("banner.cutOffNotice", { cutOffDate: grace.cutOffDate }),
+        date: grace.cutOffDate,
+        cls: "banner-deadline",
+      });
+    }
   } else if (alloc.onAccount > 0.5 && alloc.loaded) {
     // Nothing to pay and money on account: the next bill will use it. Only said
     // when the bills really loaded - a failed call proves nothing.
@@ -706,14 +735,19 @@ function renderBanner(b) {
     message = t("banner.creditOnly", {
       credit: formatMoney(alloc.onAccount),
     });
-    if (hasWindow) notes.push(t("banner.graceWindow", grace));
+    notes.push({ text: t("banner.settled"), cls: "banner-note" });
+  } else if (alloc.loaded) {
+    // No open bill and no credit: the broker is up to date.
+    variant = "info";
+    message = t("banner.settled");
   } else {
+    // The bills call failed, so nothing is claimed about the payment state -
+    // only the cycle is named.
     variant = "info";
     message = t("banner.cycle", {
       range,
-      issued: formatDayStart(period.cutoff),
+      issued: formatDotDateFull(period.cutoff),
     });
-    notes.push(t("banner.graceWindow", grace));
   }
 
   PaymentBanner.className = "banner " + variant;
@@ -724,16 +758,14 @@ function renderBanner(b) {
   line.textContent = message;
   PaymentBanner.appendChild(line);
 
-  const hint = t("banner.cutoffHint");
   for (const note of notes) {
-    if (!note) continue;
+    if (!note || !note.text) continue;
     const noteLine = document.createElement("div");
-    noteLine.className = "banner-cutoff";
-    noteLine.textContent = note;
-    // The deadline line carries the consequence as a tooltip (style.css) unless
-    // it already is the consequence.
-    if (note !== hint) {
-      noteLine.setAttribute("data-tooltip", hint);
+    noteLine.className = note.cls || "banner-cutoff";
+    noteLine.innerHTML = noteHtml(note.text, note.date);
+    // A note that still needs the hover hint keeps the tooltip (style.css).
+    if (note.tooltip) {
+      noteLine.setAttribute("data-tooltip", note.tooltip);
       noteLine.setAttribute("tabindex", "0");
     }
     PaymentBanner.appendChild(noteLine);

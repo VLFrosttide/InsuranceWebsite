@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!-- Throw-away visual check of the payment banner. Open it in a browser, then
+     delete it - it is not part of the site. -->
+<html lang="bg">
+<head>
+<meta charset="utf-8" />
+<title>Banner preview</title>
+<link rel="stylesheet" href="style.css" />
+<style>
+  main { max-width: 720px; margin: 32px auto; padding: 0 16px; }
+  h2 { font-size: 13px; color: #94a3b8; font-weight: 600; margin: 28px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h2>1. Плащане дължимо (warn)</h2>
+  <div class="banner warn">
+    <div class="banner-line">Сметка за 1 – 14 декември 2026: 200.</div>
+    <div class="banner-deadline">Моля платете до <span class="banner-date">17.12.2026</span>, 23:59ч.</div>
+    <div class="banner-deadline">Ако не постъпи плащане, вашите заявки няма да бъдат обработвани след <span class="banner-date">18.12.2026</span>, 00:00ч.</div>
+  </div>
+
+  <h2>2. Частично покрито с кредит (warn)</h2>
+  <div class="banner warn">
+    <div class="banner-line">Сметка за 1 – 14 декември 2026: 200. Кредитът ви покрива 50 — платете 150.</div>
+    <div class="banner-deadline">Моля платете до <span class="banner-date">17.12.2026</span>, 23:59ч.</div>
+    <div class="banner-deadline">Ако не постъпи плащане, вашите заявки няма да бъдат обработвани след <span class="banner-date">18.12.2026</span>, 00:00ч.</div>
+  </div>
+
+  <h2>3. Гратисът изтече (danger)</h2>
+  <div class="banner danger">
+    <div class="banner-line">Сметката за 1 – 14 декември 2026 (200) е с изтекъл гратисен период (17.12.2026, 23:59ч.).</div>
+  </div>
+
+  <h2>4. Прекъснат (danger)</h2>
+  <div class="banner danger">
+    <div class="banner-line">Прекъснат от 18.12.2026: сметката за 1 – 14 декември 2026 (200) не е платена.</div>
+    <div class="banner-cutoff" data-tooltip="Докато сметката не бъде платена, вашите заявки не се обработват." tabindex="0">Предплатеното от вас покрива 50 от тази сметка — офисът потвърждава уреждането.</div>
+    <div class="banner-note">Докато сметката не бъде платена, вашите заявки не се обработват.</div>
+  </div>
+
+  <h2>5. Няма дължимо, има кредит (info)</h2>
+  <div class="banner info">
+    <div class="banner-line">Няма отворена сметка. 300 кредит е наличен за следващата фактура.</div>
+    <div class="banner-note">Вашата сметка е платена, благодарим ви.</div>
+  </div>
+
+  <h2>6. Няма дължимо (info)</h2>
+  <div class="banner info">
+    <div class="banner-line">Вашата сметка е платена, благодарим ви.</div>
+  </div>
+</main>
+</body>
+</html>
