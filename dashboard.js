@@ -2925,34 +2925,31 @@ function underlingDateParams() {
   return qs.length ? "?" + qs.join("&") : "";
 }
 
-// The total of a broker's policies for the picked range, worked out the same
-// way the broker history does it: the /policies answer for the range is summed
-// in the client by effective price (an annulled policy counts its annulled
-// price only). `dateParams` is the query string from underlingDateParams().
-async function fetchBrokerRangeTotal(brokerId, dateParams) {
-  const data = await api("/brokers/" + brokerId + "/policies" + dateParams);
-  return policiesEffectiveTotal((data && data.policies) || []);
+// The balance the panel shows for a broker: the balance at the END of the
+// picked day, which the server works out exactly like the broker history's
+// "Balance at the end of the day". An older server does not send `balanceAt`,
+// so the stored current balance is shown instead of nothing.
+function underlingBalanceOf(entry) {
+  if (!entry) return null;
+  const raw =
+    entry.balanceAt !== undefined && entry.balanceAt !== null
+      ? entry.balanceAt
+      : entry.CashBalance;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
 }
 
-// Total owed by every visible sub-broker in the picked range, keyed by broker
-// id. A sub-broker whose policies cannot be fetched gets null so its chip can
-// leave the figure out instead of showing one for another period.
-async function fetchUnderlingsOwed(list, dateParams) {
-  const owedById = new Map();
-  await Promise.all(
-    list.map(async (u) => {
-      if (isPricingHidden(u)) return;
-      try {
-        owedById.set(
-          Number(u.id),
-          await fetchBrokerRangeTotal(u.id, dateParams)
-        );
-      } catch (err) {
-        owedById.set(Number(u.id), null);
-      }
-    })
-  );
-  return owedById;
+// A negative balance is money still owed ("Total owed"), a positive one is
+// leftover credit carried into the next cycle ("Leftover balance").
+function underlingBalanceLabel(balance) {
+  return balance !== null && balance >= 0
+    ? t("underlings.leftoverBalance")
+    : t("underlings.totalOwed");
+}
+
+function underlingBalanceClass(balance) {
+  return balance !== null && balance >= 0 ? "leftover" : "owed";
 }
 
 async function loadUnderlings() {
@@ -2972,16 +2969,8 @@ async function loadUnderlings() {
       SubBrokersPanel.classList.add("hidden");
       return;
     }
-    // "Total owed" is the picked range's policies summed the same way the
-    // broker history sums its policies: every visible sub-broker's policies
-    // for the range plus the main broker's own policies for the same range.
-    const [owedById, ownTotal] = await Promise.all([
-      fetchUnderlingsOwed(list, dateParams),
-      fetchBrokerRangeTotal(myBrokerId, dateParams).catch(() => null),
-    ]);
-    if (requestId !== underlingsRequestId) return;
     SubBrokersPanel.classList.remove("hidden");
-    renderUnderlings(list, data, owedById, ownTotal);
+    renderUnderlings(list, data);
   } catch (err) {
     if (requestId !== underlingsRequestId) return;
     if (err.status === 403) {
@@ -3050,12 +3039,12 @@ function buildBalanceChip(label, value, cls) {
   return chip;
 }
 
-function renderUnderlings(list, data, owedById, ownTotal) {
+function renderUnderlings(list, data) {
   UnderlingsList.innerHTML = "";
   let anyVisible = false;
-  // Sum of every sub-broker's total owed for the picked dates. The main
-  // broker's own policies for the same range are added in the totals row.
-  let subBrokersOwed = 0;
+  // Sum of every visible sub-broker's balance at the end of the picked day.
+  // The main broker's own balance at the same day is added in the totals row.
+  let subBrokersBalance = 0;
   for (const u of list) {
     const li = document.createElement("li");
     li.className = "underling-item";
@@ -3107,18 +3096,18 @@ function renderUnderlings(list, data, owedById, ownTotal) {
           "profit" + (profit < 0 ? " negative" : "")
         )
       );
-      // Total owed for the picked dates: this sub-broker's policies in the
-      // range summed the same way the broker history sums its policies.
-      const owed = owedById ? owedById.get(Number(u.id)) : null;
-      const hasOwed = owed !== null && owed !== undefined;
-      if (hasOwed) subBrokersOwed += Number(owed) || 0;
-      const owedChip = buildBalanceChip(
-        t("underlings.totalOwed"),
-        hasOwed ? formatMoney(owed) : "—",
-        "owed"
+      // Balance at the end of the picked day - the same figure the broker
+      // history shows as "Balance at the end of the day": negative = money
+      // still owed ("Total owed"), positive = leftover credit.
+      const balance = underlingBalanceOf(u);
+      if (balance !== null) subBrokersBalance += balance;
+      const balanceChip = buildBalanceChip(
+        underlingBalanceLabel(balance),
+        balance === null ? "—" : formatMoney(Math.abs(balance)),
+        underlingBalanceClass(balance)
       );
-      owedChip.title = t("underlings.totalOwed.hint");
-      actions.appendChild(owedChip);
+      balanceChip.title = t("underlings.totalOwed.hint");
+      actions.appendChild(balanceChip);
     }
 
     actions.appendChild(exportBtn);
@@ -3128,10 +3117,10 @@ function renderUnderlings(list, data, owedById, ownTotal) {
     UnderlingsList.appendChild(li);
   }
 
-  renderUnderlingsTotals(data, anyVisible, subBrokersOwed, ownTotal);
+  renderUnderlingsTotals(data, anyVisible, subBrokersBalance);
 }
 
-function renderUnderlingsTotals(data, anyVisible, subBrokersOwed, ownTotal) {
+function renderUnderlingsTotals(data, anyVisible, subBrokersBalance) {
   if (!UnderlingsTotals) return;
   const totals = data && data.totals;
   if (!anyVisible || !totals) {
@@ -3151,22 +3140,31 @@ function renderUnderlingsTotals(data, anyVisible, subBrokersOwed, ownTotal) {
   const profitChip = TotalsProfit.closest(".balance-chip");
   if (profitChip) profitChip.classList.toggle("negative", profit < 0);
 
-  // Combined total owed for the picked dates: the main broker's own policies
-  // for the range plus every sub-broker's, summed the same way the broker
-  // history sums its policies.
-  const totalOwed = Number(ownTotal || 0) + Number(subBrokersOwed || 0);
+  // Combined balance at the end of the picked day: the main broker's own
+  // balance at that day plus every sub-broker's. Negative = money still owed
+  // ("Total owed"), positive = leftover credit ("Leftover balance").
+  const ownBroker = brokers.find((b) => Number(b.id) === Number(myBrokerId));
+  const serverOwn = data && data.broker ? data.broker.balanceAt : null;
+  const ownBalance =
+    serverOwn !== undefined && serverOwn !== null
+      ? Number(serverOwn) || 0
+      : underlingBalanceOf(ownBroker);
+  const totalBalance =
+    ownBalance === null ? null : ownBalance + Number(subBrokersBalance || 0);
   if (TotalsTotalOwed) {
-    TotalsTotalOwed.textContent = formatMoney(totalOwed);
+    TotalsTotalOwed.textContent =
+      totalBalance === null ? "—" : formatMoney(Math.abs(totalBalance));
   }
   if (TotalsTotalOwedLabel) {
-    TotalsTotalOwedLabel.textContent = t("underlings.totalOwed");
+    TotalsTotalOwedLabel.textContent = underlingBalanceLabel(totalBalance);
   }
   const totalChip = TotalsTotalOwed
     ? TotalsTotalOwed.closest(".balance-chip")
     : null;
   if (totalChip) {
-    totalChip.classList.add("owed");
-    totalChip.classList.remove("leftover");
+    const cls = underlingBalanceClass(totalBalance);
+    totalChip.classList.toggle("owed", cls === "owed");
+    totalChip.classList.toggle("leftover", cls === "leftover");
     totalChip.title = t("underlings.totalOwed.hint");
   }
 }
