@@ -177,10 +177,21 @@ async function api(path, options = {}) {
   throw lastError || new Error("Request failed");
 }
 
+// Amounts may carry cents (a 32.5 tariff, a 19.5 policy), so money keeps up
+// to two decimals; a whole amount still prints without any.
+function roundMoney(n) {
+  const v = Number(n);
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
+}
+
+// Anything smaller than this is float dust, not money.
+const MONEY_EPS = 0.005;
+
 function formatMoney(n) {
-  // Whole numbers only — the site works with full amounts, no decimals.
-  return Math.round(Number(n || 0)).toLocaleString(undefined, {
-    maximumFractionDigits: 0,
+  const value = n === undefined || n === null || n === "" ? 0 : n;
+  return roundMoney(value).toLocaleString(undefined, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   });
 }
 

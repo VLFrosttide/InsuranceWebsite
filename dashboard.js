@@ -309,9 +309,9 @@ function billCreditAllocation(brokerId, broker) {
       payable: billPayable,
       excess: entry.excess,
       state:
-        billCovered <= 0.5
+        billCovered <= MONEY_EPS
           ? "none"
-          : billPayable <= 0.5
+          : billPayable <= MONEY_EPS
             ? "full"
             : "partial",
     });
@@ -327,7 +327,7 @@ function billCreditAllocation(brokerId, broker) {
     known: credit.known,
     // False when the bills call failed: nothing is claimed about coverage then.
     loaded: Boolean(data) && !data.error,
-    hasCredit: covered > 0.5,
+    hasCredit: covered > MONEY_EPS,
   };
 }
 
@@ -363,7 +363,7 @@ function billStatus(bill, coverage) {
     return { key: "bills.status.carried", cls: "is-carried" };
   }
   if (status === "open") {
-    if (coverage && coverage.excess >= 1) {
+    if (coverage && coverage.excess > MONEY_EPS) {
       return { key: "bills.status.anomaly", cls: "is-anomaly" };
     }
     if (coverage && coverage.state === "full") {
@@ -408,17 +408,17 @@ function renderBills(data, broker) {
     if (coverage && coverage.state === "full") row.classList.add("is-covered");
     // A bill an admin raised above its own policies: the ledger never charged
     // the excess, so it is flagged instead of being covered by credit.
-    if (coverage && coverage.excess >= 1) {
+    if (coverage && coverage.excess > MONEY_EPS) {
       row.title = t("bills.exceedsPolicies", {
         amount: formatMoney(coverage.excess),
       });
     }
     const coveredCell =
-      coverage && coverage.covered > 0.5 ? formatMoney(coverage.covered) : "—";
+      coverage && coverage.covered > MONEY_EPS ? formatMoney(coverage.covered) : "—";
     const payableCell = coverage ? formatMoney(coverage.payable) : "—";
     const payableCls =
       "num bills-credit-col" +
-      (coverage ? (coverage.payable > 0.5 ? " neg" : " pos") : "");
+      (coverage ? (coverage.payable > MONEY_EPS ? " neg" : " pos") : "");
     row.innerHTML =
       "<td>" +
       escapeHtml(
@@ -474,7 +474,7 @@ function renderBills(data, broker) {
   if (BillsUnbilled) {
     // A negative balance can be larger than the open bills: the rest is money
     // for the policies of the running period, which are not billed yet.
-    const showNote = alloc.loaded && alloc.debtLeft > 0.5;
+    const showNote = alloc.loaded && alloc.debtLeft > MONEY_EPS;
     BillsUnbilled.textContent = showNote
       ? t("bills.unbilled", { amount: formatMoney(alloc.debtLeft) })
       : "";
@@ -512,14 +512,14 @@ function renderBalanceStat(b) {
   if (alloc && alloc.loaded) {
     if (alloc.hasCredit) {
       hint =
-        alloc.onAccount > 0.5
-          ? t(alloc.payable > 0.5 ? "stat.hint.partial" : "stat.hint.full", {
+        alloc.onAccount > MONEY_EPS
+          ? t(alloc.payable > MONEY_EPS ? "stat.hint.partial" : "stat.hint.full", {
               covered: formatMoney(alloc.covered),
               total: formatMoney(alloc.gross),
               left: formatMoney(alloc.onAccount),
             })
           : t("stat.hint.covered");
-    } else if (alloc.debtLeft > 0.5) {
+    } else if (alloc.debtLeft > MONEY_EPS) {
       hint = t("stat.hint.unbilled", { amount: formatMoney(alloc.debtLeft) });
     }
   }
@@ -647,12 +647,12 @@ function renderBanner(b) {
     }
     notes.push({ text: hint, cls: "banner-note" });
   } else if (owes) {
-    if (alloc.hasCredit && payable <= 0.5) {
+    if (alloc.hasCredit && payable <= MONEY_EPS) {
       // Every open bill is already paid for by what the broker handed over; the
       // bill itself stays open until a payment confirms it.
       variant = "success";
       message =
-        alloc.onAccount > 0.5
+        alloc.onAccount > MONEY_EPS
           ? t("banner.creditCovers", {
               range: billRange,
               amount: formatMoney(owed),
@@ -716,7 +716,7 @@ function renderBanner(b) {
     // The deadline and what missing it means. Said only while the window is
     // really open: once it has lapsed the banner is red and names the deadline
     // itself, so a "please pay by" line would already be stale.
-    if (hasWindow && !graceOver && payable > 0.5) {
+    if (hasWindow && !graceOver && payable > MONEY_EPS) {
       notes.push({
         text: t("banner.payBy", { dueDate: grace.dueDate }),
         date: grace.dueDate,
@@ -728,7 +728,7 @@ function renderBanner(b) {
         cls: "banner-deadline",
       });
     }
-  } else if (alloc.onAccount > 0.5 && alloc.loaded) {
+  } else if (alloc.onAccount > MONEY_EPS && alloc.loaded) {
     // Nothing to pay and money on account: the next bill will use it. Only said
     // when the bills really loaded - a failed call proves nothing.
     variant = "info";
@@ -1097,7 +1097,9 @@ function normalizeCashInflow(data) {
     // Keep rows that have meaningful data: any owed/balance amount, or a
     // cash inflow of at least €200 (the previous inclusion rule).
     const significant =
-      Math.abs(owedForPeriod) >= 1 || Math.abs(previousBalance) >= 1 || cashInflow >= 200;
+      Math.abs(owedForPeriod) > MONEY_EPS ||
+      Math.abs(previousBalance) > MONEY_EPS ||
+      cashInflow >= 200;
     if (!significant) continue;
 
     rows.push({
@@ -1516,7 +1518,7 @@ function policyEffectivePrice(p) {
 function groupPoliciesByPrice(policies, priceOf) {
   const groups = new Map();
   for (const p of policies || []) {
-    const price = Math.round(priceOf(p));
+    const price = roundMoney(priceOf(p));
     const currency = String(p.CurrencyType ?? "").trim();
     const key = price + "|" + currency;
     const group = groups.get(key);
@@ -1944,7 +1946,7 @@ function policiesExportSheet(policies, hidePricing) {
     if (!hidePricing) {
       // An annulled policy contributes its live annulled price (the annulment
       // fee); the rest of its price was refunded.
-      row.push(Math.round(policyEffectivePrice(p)));
+      row.push(roundMoney(policyEffectivePrice(p)));
       row.push(String(p.CurrencyType ?? ""));
     }
     row.push(policyExportDate(p));
@@ -1958,7 +1960,7 @@ function policiesExportSheet(policies, hidePricing) {
     const total = policies.reduce((sum, p) => sum + policyEffectivePrice(p), 0);
     const totalRow = emptyRow();
     totalRow[0] = t("policies.totalSum");
-    totalRow[4] = Math.round(total);
+    totalRow[4] = roundMoney(total);
     rows.push(totalRow);
   }
 
@@ -3197,12 +3199,13 @@ function renderPricingGrid() {
       const input = document.createElement("input");
       input.type = "number";
       input.min = "0";
-      input.step = "1";
+      input.step = "0.01";
       input.className = "pricing-input";
       input.dataset.type = typeName;
       input.dataset.duration = String(d);
       const val = pricing[typeName] && pricing[typeName][String(d)];
-      if (val !== undefined && val !== null && val !== "") input.value = Math.round(Number(val));
+      if (val !== undefined && val !== null && val !== "")
+        input.value = String(roundMoney(val));
       td.appendChild(input);
       tr.appendChild(td);
     }
