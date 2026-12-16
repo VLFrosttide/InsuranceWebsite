@@ -48,8 +48,10 @@ const BillsPayable = document.getElementById("BillsPayable");
 const BillsUnbilled = document.getElementById("BillsUnbilled");
 const BillsFootOwed = document.getElementById("BillsFootOwed");
 const BillsFootBilled = document.getElementById("BillsFootBilled");
+const BillsFootPaid = document.getElementById("BillsFootPaid");
 const BillsFootCredit = document.getElementById("BillsFootCredit");
 const BillsFootPayable = document.getElementById("BillsFootPayable");
+const BillsPaid = document.getElementById("BillsPaid");
 const PoliciesPanel = document.getElementById("PoliciesPanel");
 const PoliciesRows = document.getElementById("PoliciesRows");
 const PoliciesSince = document.getElementById("PoliciesSince");
@@ -158,10 +160,13 @@ function renderBrokerList() {
 }
 
 // --- Bills -------------------------------------------------------------------
-// The bill of a period is what the broker pays: the policies of the period plus
-// whatever was still unpaid from earlier periods (the server folds the earlier
-// bills into the newest one and marks them `carried`). The page shows them next
-// to the periods and the banner warns with the unpaid one.
+// A bill is the broker's debt at the end of its payment period: the negative
+// balance on the period's last day (InsuranceServer/db/brokerBills.js -
+// computeBillFigures). The balance already nets every payment made up to then,
+// so the bill is not the period's charges again. An earlier open bill is folded
+// into the newest one and marked `carried`, so a broker has one payable bill at
+// a time. The page shows them next to the periods and the banner warns with
+// the unpaid one.
 const billsById = new Map();
 
 // The last /brokers/:id/bills answer, or null when it has not loaded.
@@ -169,63 +174,160 @@ function brokerBills(brokerId) {
   return billsById.get(Number(brokerId)) || null;
 }
 
-// The bill the broker still has to pay, newest first (only an open bill with
-// money on it is payable - a carried or settled one is history).
+// The handover credit already spent on a bill (`creditApplied`, never more
+// than the bill itself). A server that does not send it has none applied.
+function billCreditApplied(bill) {
+  const amount = Number(bill && bill.amount) || 0;
+  const applied = Number(bill && bill.creditApplied) || 0;
+  return Math.max(0, Math.min(amount, roundMoney(applied)));
+}
+
+// The payment movements of a broker already loaded for the Payments panel, or
+// null while they have not loaded yet. Both the panel and the bill totals read
+// the same cached list.
+function brokerPayments(brokerId) {
+  const rows = paymentsCache.get(Number(brokerId));
+  return Array.isArray(rows) ? rows : null;
+}
+
+// The payments the broker made inside a bill's own period: a branch top-up
+// ("increase") or a hand-over ("handover") dated from periodStart to periodEnd,
+// both days included. The ledger stamps a payment in the client's wall clock,
+// so its calendar day is the day the office recorded it.
+function billPeriodPayments(brokerId, bill) {
+  const rows = brokerPayments(brokerId);
+  if (!rows || !rows.length) return 0;
+  const start = String((bill && bill.periodStart) || "").slice(0, 10);
+  const end = String((bill && bill.periodEnd) || "").slice(0, 10);
+  if (!start || !end) return 0;
+  let total = 0;
+  for (const m of rows) {
+    if (!m) continue;
+    if (!PAYMENT_TYPES.includes(String(m.Type || "").trim())) continue;
+    const day = toDate(m.CreatedAt);
+    if (!day) continue;
+    const ymd = localDateString(day);
+    if (ymd >= start && ymd <= end) total += Number(m.Amount) || 0;
+  }
+  return roundMoney(total);
+}
+
+// Whether a bill's amount already has the period's payments netted into it.
+// A bill struck after the server's period-end-debt rule asks for the debt at
+// the end of the period - the balance already nets every payment made inside
+// it - so subtracting the period's payments again would understate the bill.
+// Older bills ask for the period's own total (`charges - refund + carried`),
+// which leaves the payments made inside the period to be taken off here. An
+// admin adjustment keeps the same split: lowered from the period total it is
+// still charges-based, rewritten from a period-end debt it already nets them.
+function billNetsPeriodPayments(bill) {
+  if (!bill) return false;
+  const charges = Number(bill.charges);
+  if (!Number.isFinite(charges)) return false;
+  const refund = Number(bill.refund) || 0;
+  const carried = Number(bill.carriedOver) || 0;
+  const own = roundMoney(Math.max(0, charges - refund + carried));
+  const amount = Number(bill.amount) || 0;
+  if (amount >= own - MONEY_EPS) return false;
+  if (bill.originalAmount !== null && bill.originalAmount !== undefined) {
+    const original = Number(bill.originalAmount);
+    if (Number.isFinite(original) && original >= own - MONEY_EPS) return false;
+  }
+  return true;
+}
+
+// What the server says is left on a bill: its amount less the handover credit
+// already applied to it (`outstanding`), 0 once it is paid. An older server
+// that does not send `outstanding` gets the same figure worked out here.
+function billOutstandingBase(bill) {
+  if (!bill) return 0;
+  if (String(bill.status || "open") === "paid") return 0;
+  const raw = bill.outstanding;
+  if (raw !== null && raw !== undefined && String(raw).trim() !== "") {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return Math.max(0, roundMoney(n));
+  }
+  const amount = Number(bill.amount) || 0;
+  return Math.max(0, roundMoney(amount - billCreditApplied(bill)));
+}
+
+// What is still to pay on a bill: the server's outstanding figure, less the
+// payments the broker made inside the bill's period when the bill does not
+// already net them (see billNetsPeriodPayments).
+function billPayable(bill, brokerId) {
+  if (!bill) return 0;
+  if (String(bill.status || "open") === "paid") return 0;
+  const base = billOutstandingBase(bill);
+  if (brokerId === undefined || brokerId === null) return base;
+  if (billNetsPeriodPayments(bill)) return base;
+  return Math.max(0, roundMoney(base - billPeriodPayments(brokerId, bill)));
+}
+
+// The open bill the banner speaks about, newest first. The bill's own amount is
+// what the server counts on (an open bill with money on it), not the remainder
+// after the period's payments: a bill whose charges are already covered by
+// them is still open until the office confirms it, and its period is the one
+// the banner has to name.
 function unpaidBillFor(brokerId) {
   const data = brokerBills(brokerId);
   const bills = (data && data.bills) || [];
   return (
     bills.find(
-      (bill) => bill.status === "open" && Number(bill.amount) > 0
+      (bill) =>
+        bill &&
+        bill.status === "open" &&
+        (Number(bill.amount) || 0) > MONEY_EPS
     ) || null
   );
 }
 
-// The unpaid bill with the EARLIEST deadline (the server lists them newest
-// first). Its grace is the one that decides the cut-off - a bill already folded
-// into a newer one is not payable on its own, but it still keeps its own
-// deadline (InsuranceServer/Requests/BrokerCutOff.js).
+// The open bill with the EARLIEST deadline (the server lists them newest
+// first). Its grace is the one that decides the cut-off
+// (InsuranceServer/Requests/BrokerCutOff.js enforces OPEN bills only - a
+// `carried` one was folded into a newer bill, which carries its own deadline).
 function oldestUnpaidBillFor(brokerId) {
   const data = brokerBills(brokerId);
   const bills = (data && data.bills) || [];
   return (
     [...bills]
       .reverse()
-      .find((bill) => bill.status !== "paid" && Number(bill.amount) > 0) ||
-    null
+      .find(
+        (bill) =>
+          bill &&
+          bill.status === "open" &&
+          (Number(bill.amount) || 0) > MONEY_EPS
+      ) || null
   );
 }
 
-// What the broker owes in total: the server's own figure when it sent one (it
-// knows the bills carried into a newer one), otherwise the open ones.
+// What the broker owes on its bills: every open bill's payable, with the
+// period's payments taken off the bills that still carry the period's charges.
 function owedTotalFor(brokerId) {
   const data = brokerBills(brokerId);
-  const total = Number(data && data.outstanding && data.outstanding.total);
-  if (Number.isFinite(total) && total > 0) return total;
-  const bills = (data && data.bills) || [];
-  return bills
-    .filter((bill) => bill.status === "open" && Number(bill.amount) > 0)
-    .reduce((sum, bill) => sum + (Number(bill.amount) || 0), 0);
+  if (!data) return 0;
+  const bills = data.bills || [];
+  return roundMoney(
+    bills
+      .filter((bill) => bill && bill.status === "open")
+      .reduce((sum, bill) => sum + billPayable(bill, brokerId), 0)
+  );
 }
 
-// --- Credit (money the broker paid before it was owed) -----------------------
+// --- Balance vs. bills -------------------------------------------------------
 //
 // The balance is rebuilt from the source data by the server
-// (InsuranceServer/Requests/Brokers.js - recalculateBrokerBalance):
+// (InsuranceServer/Requests/Brokers.js - refreshBrokerBalance):
 //
 //   CashBalance = starting balance + payments - every live policy charge
 //
-// A bill never moves it and paying a bill is recorded as money received, so
-// every policy charge is already taken off the balance when the policy is
-// written. A positive balance is therefore prepaid money still on account and a
-// negative one is what the broker has to hand over in total.
-//
-// A bill is covered by that money bill by bill, oldest first: the server folds
-// the earlier unpaid periods into the newest bill (db/brokerBills.js -
-// createBill), so there is normally exactly one open bill. Only an OPEN bill
-// with money on it is allocated - a `paid` one is settled and a `carried` one
-// has its total inside a newer bill, so crediting them would count the same
-// money twice.
+// so it is the LIVE running total: every policy charge is already taken off it
+// when the policy is written, a positive balance is money still on account and
+// a negative one is what the broker owes at this moment (policies of the
+// running period included). A bill is struck for one closed period and carries
+// its own figures (`amount`, `creditApplied`, `outstanding`). The two are not
+// interchangeable: setting the live balance off against a bill's total invented
+// a "credit" the broker never had and turned the balance of the moment into
+// the bill's payable.
 
 // The signed balance of a broker, or null when it is unknown/hidden (a broker
 // without a price list, a worker account - the server sends null there).
@@ -249,24 +351,36 @@ function brokerCredit(b) {
   };
 }
 
-// How the credit and the debt of a broker land on its open bills.
+// How the open bills of a broker stand.
 //
-// `backed` is what a bill legitimately asks for: its own charges plus the
-// earlier periods folded into it (`amount = charges - refund + carriedOver`, so
-// an admin's adjustment above that is the only way `excess` can be non-zero).
-// Credit never covers that excess: a bill that asks more than the policies in
-// it is flagged instead, never paid out of money the ledger never charged.
+// `gross` is what the open bills ask for, `paid` the payments the broker made
+// inside each bill's own period (taken off a bill that still carries the
+// period's charges - see billNetsPeriodPayments), `covered` the handover credit
+// already applied to them (the server's `creditApplied`) and `payable` what is
+// still to pay on them. `backed` is what a bill legitimately asks for: its own
+// charges plus the debt carried into it, so an admin's adjustment above that is
+// flagged as `excess` instead of being covered by payments or credit.
 function billCreditAllocation(brokerId, broker) {
   const data = brokerBills(brokerId);
   const bills = (data && data.bills) || [];
   const credit = brokerCredit(broker);
-  // Oldest first: the oldest unpaid period is the one the deadline counts and
-  // the one the office settles first, so the prepayments cover it first too.
-  const open = [];
+
+  let gross = 0;
+  let paid = 0;
+  let covered = 0;
+  let payable = 0;
+  const rows = new Map();
+
   for (const bill of bills) {
     if (!bill || bill.status !== "open") continue;
     const amount = Number(bill.amount) || 0;
-    if (amount <= 0) continue;
+    if (amount <= MONEY_EPS) continue;
+    const applied = billCreditApplied(bill);
+    const paidInPeriod = billNetsPeriodPayments(bill)
+      ? 0
+      : billPeriodPayments(brokerId, bill);
+    const base = billOutstandingBase(bill);
+    const due = Math.max(0, roundMoney(base - paidInPeriod));
     const charges = Number(bill.charges);
     const carried = Number(bill.carriedOver) || 0;
     // An older server that does not send `charges` cannot be checked, so there
@@ -274,59 +388,44 @@ function billCreditAllocation(brokerId, broker) {
     const backed = Number.isFinite(charges)
       ? Math.min(amount, charges + carried)
       : amount;
-    open.push({ bill, amount, backed, excess: Math.max(0, amount - backed) });
-  }
-  open.reverse();
+    const excess = Math.max(0, amount - backed);
 
-  // What the prepayments can cover among the open bills: everything billed
-  // except the part the balance still owes. A balance the server hides (a
-  // worker account, a broker with no price list) covers nothing at all.
-  const backedTotal = open.reduce((sum, entry) => sum + entry.backed, 0);
-  const unpaidBacked = credit.known
-    ? Math.min(backedTotal, credit.debt)
-    : backedTotal;
-  let coverage = backedTotal - unpaidBacked;
-  let debtLeft = credit.debt;
-
-  let gross = 0;
-  let covered = 0;
-  let payable = 0;
-  const rows = new Map();
-
-  for (const entry of open) {
-    const billCovered = Math.min(entry.backed, coverage);
-    coverage -= billCovered;
-    const billPayable = entry.amount - billCovered;
-    // Only the part of the bill the ledger actually charged comes off the debt:
-    // an adjustment above the policies never does.
-    debtLeft -= entry.backed - billCovered;
-
-    gross += entry.amount;
-    covered += billCovered;
-    payable += billPayable;
-    rows.set(entry.bill.id, {
-      covered: billCovered,
-      payable: billPayable,
-      excess: entry.excess,
+    gross += amount;
+    paid += paidInPeriod;
+    covered += applied;
+    payable += due;
+    rows.set(bill.id, {
+      paid: paidInPeriod,
+      covered: applied,
+      payable: due,
+      excess,
       state:
-        billCovered <= MONEY_EPS
+        paidInPeriod + applied <= MONEY_EPS
           ? "none"
-          : billPayable <= MONEY_EPS
+          : due <= MONEY_EPS
             ? "full"
             : "partial",
     });
   }
 
+  // A negative balance larger than what the open bills still ask for: the rest
+  // is money for the policies of the running period, not billed yet.
+  const debtLeft = credit.known
+    ? Math.max(0, roundMoney(credit.debt - payable))
+    : 0;
+
   return {
     rows,
-    gross,
-    covered,
-    payable,
+    gross: roundMoney(gross),
+    paid: roundMoney(paid),
+    covered: roundMoney(covered),
+    payable: roundMoney(payable),
     onAccount: credit.onAccount,
-    debtLeft: Math.max(0, debtLeft),
+    debtLeft,
     known: credit.known,
     // False when the bills call failed: nothing is claimed about coverage then.
     loaded: Boolean(data) && !data.error,
+    hasPaid: paid > MONEY_EPS,
     hasCredit: covered > MONEY_EPS,
   };
 }
@@ -354,8 +453,8 @@ function billPeriod(bill) {
   };
 }
 
-// The status chip of a bill: the payment state, or how much of it the broker's
-// prepayments already cover.
+// The status chip of a bill: the payment state, or how much of it the period's
+// payments and handover credit already cover.
 function billStatus(bill, coverage) {
   const status = String((bill && bill.status) || "open");
   if (status === "paid") return { key: "bills.status.paid", cls: "is-paid" };
@@ -367,7 +466,9 @@ function billStatus(bill, coverage) {
       return { key: "bills.status.anomaly", cls: "is-anomaly" };
     }
     if (coverage && coverage.state === "full") {
-      return { key: "bills.status.credit", cls: "is-credit" };
+      return coverage.covered > MONEY_EPS
+        ? { key: "bills.status.credit", cls: "is-credit" }
+        : { key: "bills.status.paidInPeriod", cls: "is-credit" };
     }
     if (coverage && coverage.state === "partial") {
       return { key: "bills.status.partial", cls: "is-partial" };
@@ -379,24 +480,33 @@ function billStatus(bill, coverage) {
   return { key: "bills.status.open", cls: "is-open" };
 }
 
-// Show either the plain "Owed now" footer or the three-line receipt the credit
-// columns need (billed - covered = to pay).
-function toggleBillsFooter(showCredit) {
-  for (const el of [BillsFootBilled, BillsFootCredit, BillsFootPayable]) {
-    if (el) el.classList.toggle("hidden", !showCredit);
+// Show either the plain "Owed now" footer or the receipt the detail columns
+// need (billed - paid in the period - covered by credit = to pay now). A row
+// whose reduction does not apply is left out; the spacer cells keep the rest
+// under their columns.
+function toggleBillsFooter(showDetail, showPaid, showCredit) {
+  const detail = Boolean(showDetail);
+  if (BillsFootOwed) BillsFootOwed.classList.toggle("hidden", detail);
+  if (BillsFootBilled) BillsFootBilled.classList.toggle("hidden", !detail);
+  if (BillsFootPaid) {
+    BillsFootPaid.classList.toggle("hidden", !detail || !showPaid);
   }
-  if (BillsFootOwed) BillsFootOwed.classList.toggle("hidden", showCredit);
+  if (BillsFootCredit) {
+    BillsFootCredit.classList.toggle("hidden", !detail || !showCredit);
+  }
+  if (BillsFootPayable) BillsFootPayable.classList.toggle("hidden", !detail);
 }
 
 function renderBills(data, broker) {
   if (!BillRows) return;
   const bills = (data && data.bills) || [];
   const alloc = billCreditAllocation(broker ? broker.id : null, broker);
-  // The two credit columns only exist for a broker whose prepayments cover at
-  // least part of a bill; without them the table is the plain five columns.
-  const showCredit = Boolean(broker) && alloc.hasCredit;
-  if (BillsPanel) BillsPanel.classList.toggle("has-credit", showCredit);
-  const columns = showCredit ? 7 : 5;
+  // The detail columns (paid in the period, credit used, to pay) only exist for
+  // a broker with payments made inside the bill's period or handover credit on
+  // an open bill; without them the table is the plain five columns.
+  const showDetail = Boolean(broker) && (alloc.hasPaid || alloc.hasCredit);
+  if (BillsPanel) BillsPanel.classList.toggle("has-credit", showDetail);
+  const columns = showDetail ? 8 : 5;
   BillRows.innerHTML = "";
 
   for (const bill of bills) {
@@ -407,7 +517,7 @@ function renderBills(data, broker) {
     row.className = "bill-row is-" + String(bill.status || "open");
     if (coverage && coverage.state === "full") row.classList.add("is-covered");
     // A bill an admin raised above its own policies: the ledger never charged
-    // the excess, so it is flagged instead of being covered by credit.
+    // the excess, so it is flagged instead of being covered by payments.
     if (coverage && coverage.excess > MONEY_EPS) {
       row.title = t("bills.exceedsPolicies", {
         amount: formatMoney(coverage.excess),
@@ -415,6 +525,8 @@ function renderBills(data, broker) {
     }
     const coveredCell =
       coverage && coverage.covered > MONEY_EPS ? formatMoney(coverage.covered) : "—";
+    const paidCell =
+      coverage && coverage.paid > MONEY_EPS ? formatMoney(coverage.paid) : "—";
     const payableCell = coverage ? formatMoney(coverage.payable) : "—";
     const payableCls =
       "num bills-credit-col" +
@@ -438,6 +550,9 @@ function renderBills(data, broker) {
       "</td>" +
       '<td class="num">' +
       formatMoney(bill.amount) +
+      "</td>" +
+      '<td class="num bills-credit-col">' +
+      escapeHtml(paidCell) +
       "</td>" +
       '<td class="num bills-credit-col">' +
       escapeHtml(coveredCell) +
@@ -465,11 +580,12 @@ function renderBills(data, broker) {
   }
 
   if (BillsCount) BillsCount.textContent = t("bills.count", { n: bills.length });
-  if (BillsTotal) BillsTotal.textContent = formatMoney(alloc.gross);
+  if (BillsTotal) BillsTotal.textContent = formatMoney(alloc.payable);
   if (BillsGross) BillsGross.textContent = formatMoney(alloc.gross);
+  if (BillsPaid) BillsPaid.textContent = formatMoney(alloc.paid);
   if (BillsCreditUsed) BillsCreditUsed.textContent = formatMoney(alloc.covered);
   if (BillsPayable) BillsPayable.textContent = formatMoney(alloc.payable);
-  toggleBillsFooter(showCredit);
+  toggleBillsFooter(showDetail, alloc.hasPaid, alloc.hasCredit);
 
   if (BillsUnbilled) {
     // A negative balance can be larger than the open bills: the rest is money
@@ -483,7 +599,7 @@ function renderBills(data, broker) {
 }
 
 // The balance card: the sign decides the label (credit on account vs owed) and
-// the open bills explain what it covers.
+// the open bills explain what is billed and what is still unbilled.
 function renderBalanceStat(b) {
   if (!StatBalance) return;
   const balance = brokerBalanceValue(b);
@@ -510,7 +626,9 @@ function renderBalanceStat(b) {
   let hint = "";
   const alloc = hidden ? null : billCreditAllocation(b.id, b);
   if (alloc && alloc.loaded) {
-    if (alloc.hasCredit) {
+    if (alloc.debtLeft > MONEY_EPS) {
+      hint = t("stat.hint.unbilled", { amount: formatMoney(alloc.debtLeft) });
+    } else if (alloc.hasCredit) {
       hint =
         alloc.onAccount > MONEY_EPS
           ? t(alloc.payable > MONEY_EPS ? "stat.hint.partial" : "stat.hint.full", {
@@ -518,9 +636,9 @@ function renderBalanceStat(b) {
               total: formatMoney(alloc.gross),
               left: formatMoney(alloc.onAccount),
             })
-          : t("stat.hint.covered");
-    } else if (alloc.debtLeft > MONEY_EPS) {
-      hint = t("stat.hint.unbilled", { amount: formatMoney(alloc.debtLeft) });
+          : alloc.payable <= MONEY_EPS
+            ? t("stat.hint.covered")
+            : "";
     }
   }
   StatBalanceHint.textContent = hint;
@@ -530,7 +648,17 @@ function renderBalanceStat(b) {
 async function loadBrokerBills(brokerId) {
   const id = Number(brokerId);
   try {
-    const data = await api("/brokers/" + id + "/bills");
+    // A bill struck for the period's own charges is reduced by the payments
+    // made inside that period, so read the broker's payments together with the
+    // bills before rendering either. A payments failure is not fatal: the
+    // bills still render (the Payments panel reports the error on its retry).
+    const [data] = await Promise.all([
+      api("/brokers/" + id + "/bills"),
+      ensureBrokerPayments(id).catch((err) => {
+        console.error("Failed to load the payments:", err);
+        return null;
+      }),
+    ]);
     billsById.set(id, data || { bills: [] });
   } catch (err) {
     console.error("Failed to load the bills:", err);
@@ -598,11 +726,14 @@ function renderBanner(b) {
   // instead of promising a payment window that has already closed.
   const graceOver = hasWindow && localDateString() >= period.cutOffFrom;
   const owed = owedTotalFor(b.id);
-  // How much of that the broker's prepayments already cover. The balance is the
-  // ledger truth - every policy charge is taken off it when the policy is
-  // written - so a positive balance means an open bill's money is already in.
+  // The payments made inside each bill's period, the handover credit applied to
+  // the bills and what is still to pay on them: all read from the bills and the
+  // broker's own payment movements. The balance is the live running total
+  // (policies sold after the bill's period included), so setting it off against
+  // the bill would invent a credit the broker never had and show the balance of
+  // the moment as the bill's payable.
   const alloc = billCreditAllocation(b.id, b);
-  const payable = alloc.hasCredit ? alloc.payable : owed;
+  const payable = owed;
   // A cut-off is reported even when the bills call failed: fall back to the
   // negative balance so the message still names a figure.
   const owedAmount =
@@ -636,9 +767,9 @@ function renderBanner(b) {
       });
     }
     // The block is decided by the server from the bill alone
-    // (Requests/BrokerCutOff.js does not look at the balance), so a prepaid
-    // broker can still be cut off: say what the credit covers, but never claim
-    // the block lifts on its own.
+    // (Requests/BrokerCutOff.js does not look at the balance), so a broker with
+    // credit applied can still be cut off: say what the credit covers, but
+    // never claim the block lifts on its own.
     if (alloc.hasCredit) {
       notes.push({
         text: t("banner.creditCutOff", { covered: formatMoney(alloc.covered) }),
@@ -647,27 +778,73 @@ function renderBanner(b) {
     }
     notes.push({ text: hint, cls: "banner-note" });
   } else if (owes) {
-    if (alloc.hasCredit && payable <= MONEY_EPS) {
-      // Every open bill is already paid for by what the broker handed over; the
-      // bill itself stays open until a payment confirms it.
+    const paidInPeriod = alloc.paid;
+    if (alloc.hasPaid) {
+      // Payments made inside the bill's own period are money already settled
+      // against it. When handover credit was applied on top, say what it covers
+      // under the message instead of adding another figure to the sentence.
+      if (alloc.hasCredit) {
+        notes.push({
+          text: t("banner.creditAppliedNote", {
+            covered: formatMoney(alloc.covered),
+          }),
+          cls: "banner-note",
+        });
+      }
+      if (payable <= MONEY_EPS) {
+        // The period's payments cover the whole bill; it stays open until the
+        // office confirms the settlement.
+        variant = "success";
+        message = t("banner.paidCovered", {
+          range: billRange,
+          amount: formatMoney(alloc.gross),
+          paid: formatMoney(paidInPeriod),
+        });
+      } else if (!hasWindow) {
+        // An older 14-day bill, partly paid inside its period: no countdown is
+        // claimed.
+        variant = "warn";
+        message = t("banner.paidPartialLegacy", {
+          range: billRange,
+          amount: formatMoney(alloc.gross),
+          paid: formatMoney(paidInPeriod),
+          payable: formatMoney(payable),
+        });
+      } else {
+        variant = graceOver ? "danger" : "warn";
+        message = t(
+          graceOver ? "banner.paidPartialOverdue" : "banner.paidPartial",
+          {
+            range: billRange,
+            amount: formatMoney(alloc.gross),
+            paid: formatMoney(paidInPeriod),
+            payable: formatMoney(payable),
+            ...grace,
+          }
+        );
+      }
+    } else if (alloc.hasCredit && payable <= MONEY_EPS) {
+      // The open bill is already covered by the handover credit applied to it;
+      // it stays open until the office confirms the settlement.
       variant = "success";
       message =
         alloc.onAccount > MONEY_EPS
           ? t("banner.creditCovers", {
               range: billRange,
-              amount: formatMoney(owed),
+              amount: formatMoney(alloc.gross),
               left: formatMoney(alloc.onAccount),
             })
           : t("banner.creditCovered", {
               range: billRange,
-              amount: formatMoney(owed),
+              amount: formatMoney(alloc.gross),
             });
     } else if (alloc.hasCredit && !hasWindow) {
-      // An old 14-day bill with part of it prepaid: no countdown is claimed.
+      // An old 14-day bill with part of it covered by credit: no countdown is
+      // claimed.
       variant = "warn";
       message = t("banner.creditPartialLegacy", {
         range: billRange,
-        amount: formatMoney(owed),
+        amount: formatMoney(alloc.gross),
         covered: formatMoney(alloc.covered),
         payable: formatMoney(payable),
       });
@@ -677,7 +854,7 @@ function renderBanner(b) {
         graceOver ? "banner.creditPartialOverdue" : "banner.creditPartial",
         {
           range: billRange,
-          amount: formatMoney(owed),
+          amount: formatMoney(alloc.gross),
           covered: formatMoney(alloc.covered),
           payable: formatMoney(payable),
           ...grace,
@@ -2109,6 +2286,7 @@ async function selectBroker(id) {
     for (const el of [
       BillsTotal,
       BillsGross,
+      BillsPaid,
       BillsCreditUsed,
       BillsPayable,
     ]) {
@@ -2190,6 +2368,16 @@ async function fetchBrokerPayments(brokerId) {
   return collected;
 }
 
+// The broker's payment movements, fetched once and kept for the session. Both
+// the Payments panel and the bill totals read this cache.
+async function ensureBrokerPayments(brokerId) {
+  const id = Number(brokerId);
+  if (paymentsCache.has(id)) return paymentsCache.get(id);
+  const rows = await fetchBrokerPayments(id);
+  paymentsCache.set(id, rows);
+  return rows;
+}
+
 function renderPayments(rows) {
   PaymentsPanel.classList.remove("is-loading");
   PaymentRows.innerHTML = "";
@@ -2227,9 +2415,8 @@ async function loadPayments() {
   try {
     let rows = paymentsCache.get(brokerId);
     if (!rows) {
-      rows = await fetchBrokerPayments(brokerId);
+      rows = await ensureBrokerPayments(brokerId);
       if (requestId !== paymentsRequestId) return;
-      paymentsCache.set(brokerId, rows);
     }
     renderPayments(rows);
   } catch (err) {

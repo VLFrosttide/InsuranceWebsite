@@ -172,6 +172,7 @@
                                     <th data-i18n="bills.col.due">Pay by</th>
                                     <th class="num" data-i18n="bills.col.policies">Policies</th>
                                     <th class="num" data-i18n="bills.col.amount">Total</th>
+                                    <th class="num bills-credit-col" data-i18n="bills.col.paid">Paid in period</th>
                                     <th class="num bills-credit-col" data-i18n="bills.col.credit">Credit used</th>
                                     <th class="num bills-credit-col" data-i18n="bills.col.payable">To pay</th>
                                     <th data-i18n="bills.col.status">Status</th>
@@ -190,15 +191,23 @@
                                     <td></td>
                                     <td></td>
                                     <td></td>
+                                    <td></td>
+                                </tr>
+                                <tr id="BillsFootPaid" class="hidden">
+                                    <th colspan="4" data-i18n="bills.paidInPeriod">Paid in the period</th>
+                                    <td class="num" id="BillsPaid"></td>
+                                    <td></td>
+                                    <td></td>
+                                    <td></td>
                                 </tr>
                                 <tr id="BillsFootCredit" class="hidden">
-                                    <th colspan="4" data-i18n="bills.coveredByCredit">Covered by credit</th>
+                                    <th colspan="5" data-i18n="bills.coveredByCredit">Covered by credit</th>
                                     <td class="num" id="BillsCreditUsed"></td>
                                     <td></td>
                                     <td></td>
                                 </tr>
                                 <tr id="BillsFootPayable" class="hidden">
-                                    <th colspan="5" data-i18n="bills.toPay">To pay now</th>
+                                    <th colspan="6" data-i18n="bills.toPay">To pay now</th>
                                     <td class="num" id="BillsPayable"></td>
                                     <td></td>
                                 </tr>
@@ -426,9 +435,9 @@
         </div>
     </div>
 
-    <script src="i18n.js?v=8"></script>
+    <script src="i18n.js?v=9"></script>
     <script src="common.js?v=8"></script>
     <script src="xlsx.js?v=6"></script>
-    <script src="dashboard.js?v=11"></script>
+    <script src="dashboard.js?v=13"></script>
 </body>
 </html>
