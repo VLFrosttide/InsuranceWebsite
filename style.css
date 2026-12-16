@@ -1034,6 +1034,52 @@ body {
   color: #fecaca;
 }
 
+/* The figures inside the banner copy keep the bill table's colour code, so the
+   client can tell the total, the balance carried over, what was already paid
+   or credited and what is still to pay apart at a glance. The to-pay figure is
+   the banner's main number, so it is a step larger and heavier. */
+.banner-total {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.banner-carried {
+  color: #fbbf24;
+  font-weight: 800;
+}
+
+.banner-paid,
+.banner-credit {
+  color: var(--success);
+  font-weight: 800;
+}
+
+.banner-payable {
+  color: var(--danger);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+/* A banner that leads to the bill breakdown reads as clickable: the whole box
+   is the target, not only the amount inside it. */
+.banner.is-clickable {
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+
+.banner.is-clickable:hover {
+  filter: brightness(1.14);
+}
+
+.banner.is-clickable:active {
+  transform: translateY(1px);
+}
+
+.banner.is-clickable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Deadline lines under the banner. The line itself stays gold and bold; the
    dates get their own, larger type (.banner-date) because they are the part the
    broker has to read at a glance. */
@@ -2012,6 +2058,28 @@ button,
 .bills-payable.pos,
 .bills-payable-total.pos {
   color: var(--success);
+}
+
+/* The bill breakdown the banner scrolls to: leave a little air at the top of
+   the viewport and flash the panel once so the eye lands on it. */
+.payments-panel {
+  scroll-margin-top: 16px;
+}
+
+.payments-panel.is-flash {
+  animation: bills-flash 1.4s ease;
+}
+
+@keyframes bills-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+  25% {
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
 }
 
 

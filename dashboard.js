@@ -932,18 +932,42 @@ async function loadBrokerBills(brokerId) {
   return data;
 }
 
-// A banner note line: the translated text with its one date wrapped, so the date
-// stands out (style.css - .banner-date). Everything is escaped first; the span
-// is the only markup that comes out.
-function noteHtml(text, date) {
-  const safe = escapeHtml(text);
-  const day = date ? escapeHtml(date) : "";
-  return day
-    ? safe.split(day).join('<span class="banner-date">' + day + "</span>")
-    : safe;
+// The colour of each money figure in the banner copy (style.css): the bill's
+// total (white, bold), the balance carried over from the previous period
+// (amber), what was paid or credited (green) and what is still to pay (red, a
+// step larger). Dates get the strong deadline style (.banner-date).
+const BANNER_FIGURE_CLASS = {
+  amount: "banner-total",
+  carried: "banner-carried",
+  paid: "banner-paid",
+  covered: "banner-credit",
+  credit: "banner-credit",
+  left: "banner-credit",
+  payable: "banner-payable",
+  dueDate: "banner-date",
+  cutOffDate: "banner-date",
+  since: "banner-date",
+  issued: "banner-date",
+};
+
+// Like t(), but the banner copy comes back as HTML: the template and every
+// value are escaped, and the figures the client has to tell apart are wrapped
+// in a span of their own (the placeholder names decide the colour). A missing
+// value leaves its placeholder in place, exactly as t() does.
+function bannerT(key, vars) {
+  const template = escapeHtml(t(key));
+  return template.replace(/\{(\w+)\}/g, (match, name) => {
+    if (!vars || vars[name] === undefined) return match;
+    const value = escapeHtml(String(vars[name]));
+    const cls = BANNER_FIGURE_CLASS[name];
+    return cls ? '<span class="' + cls + '">' + value + "</span>" : value;
+  });
 }
 
 function renderBanner(b) {
+  // Every figure of the banner copy is coloured by its meaning (see
+  // bannerT / BANNER_FIGURE_CLASS); the plain hint stays plain text.
+  const t = bannerT;
   if (!PaymentBanner) return;
   if (isPricingHidden(b)) {
     PaymentBanner.hidden = true;
@@ -1008,8 +1032,9 @@ function renderBanner(b) {
 
   let message = "";
   let variant = "";
-  // Lines under the message. `cls` picks the style, `date` is the one date the
-  // line emphasises, `tooltip` the hint shown on hover/focus.
+  // Lines under the message. `cls` picks the style and `tooltip` is the hint
+  // shown on hover/focus; the figures inside the text carry their colour from
+  // the template (see bannerT).
   const notes = [];
   const hint = t("banner.cutoffHint");
 
@@ -1041,11 +1066,20 @@ function renderBanner(b) {
     }
     notes.push({ text: hint, cls: "banner-note" });
   } else if (owes) {
-    const paidInPeriod = alloc.paid;
-    if (alloc.hasPaid) {
-      // Payments made inside the bill's own period are money already settled
-      // against it. When handover credit was applied on top, say what it covers
-      // under the message instead of adding another figure to the sentence.
+    if (payable > MONEY_EPS) {
+      // Only the total to be paid is shown. The banner is a shortcut to the
+      // bill breakdown below (clicking anywhere on the box scrolls to it).
+      variant = graceOver ? "danger" : "warn";
+      message = t("banner.toPay", { payable: formatMoney(payable) });
+    } else if (alloc.hasPaid) {
+      // The period's payments cover the whole bill; it stays open until the
+      // office confirms the settlement.
+      variant = "success";
+      message = t("banner.paidCovered", {
+        range: billRange,
+        amount: formatMoney(alloc.gross),
+        paid: formatMoney(alloc.paid),
+      });
       if (alloc.hasCredit) {
         notes.push({
           text: t("banner.creditAppliedNote", {
@@ -1054,41 +1088,8 @@ function renderBanner(b) {
           cls: "banner-note",
         });
       }
-      if (payable <= MONEY_EPS) {
-        // The period's payments cover the whole bill; it stays open until the
-        // office confirms the settlement.
-        variant = "success";
-        message = t("banner.paidCovered", {
-          range: billRange,
-          amount: formatMoney(alloc.gross),
-          paid: formatMoney(paidInPeriod),
-        });
-      } else if (!hasWindow) {
-        // An older 14-day bill, partly paid inside its period: no countdown is
-        // claimed.
-        variant = "warn";
-        message = t("banner.paidPartialLegacy", {
-          range: billRange,
-          amount: formatMoney(alloc.gross),
-          paid: formatMoney(paidInPeriod),
-          payable: formatMoney(payable),
-        });
-      } else {
-        variant = graceOver ? "danger" : "warn";
-        message = t(
-          graceOver ? "banner.paidPartialOverdue" : "banner.paidPartial",
-          {
-            range: billRange,
-            amount: formatMoney(alloc.gross),
-            paid: formatMoney(paidInPeriod),
-            payable: formatMoney(payable),
-            ...grace,
-          }
-        );
-      }
-    } else if (alloc.hasCredit && payable <= MONEY_EPS) {
-      // The open bill is already covered by the handover credit applied to it;
-      // it stays open until the office confirms the settlement.
+    } else {
+      // Covered by the handover credit already applied to the bill.
       variant = "success";
       message =
         alloc.onAccount > MONEY_EPS
@@ -1101,72 +1102,6 @@ function renderBanner(b) {
               range: billRange,
               amount: formatMoney(alloc.gross),
             });
-    } else if (alloc.hasCredit && !hasWindow) {
-      // An old 14-day bill with part of it covered by credit: no countdown is
-      // claimed.
-      variant = "warn";
-      message = t("banner.creditPartialLegacy", {
-        range: billRange,
-        amount: formatMoney(alloc.gross),
-        covered: formatMoney(alloc.covered),
-        payable: formatMoney(payable),
-      });
-    } else if (alloc.hasCredit) {
-      variant = graceOver ? "danger" : "warn";
-      message = t(
-        graceOver ? "banner.creditPartialOverdue" : "banner.creditPartial",
-        {
-          range: billRange,
-          amount: formatMoney(alloc.gross),
-          covered: formatMoney(alloc.covered),
-          payable: formatMoney(payable),
-          ...grace,
-        }
-      );
-    } else if (!hasWindow) {
-      // An old 14-day bill: the office settles it, no countdown is claimed.
-      variant = "warn";
-      message = t("banner.billDueLegacy", {
-        range,
-        amount: formatMoney(owed),
-      });
-    } else if (graceOver) {
-      variant = "danger";
-      message = t("banner.overdue", {
-        range,
-        amount: formatMoney(owed),
-        ...grace,
-      });
-    } else {
-      variant = "warn";
-      message = t("banner.billDue", {
-        range,
-        amount: formatMoney(owed),
-        ...grace,
-      });
-    }
-    // Money carried in from earlier periods explains a total that is larger
-    // than the period's own policies.
-    if (alloc.carried > MONEY_EPS) {
-      notes.push({
-        text: t("banner.carried", { carried: formatMoney(alloc.carried) }),
-        tooltip: hint,
-      });
-    }
-    // The deadline and what missing it means. Said only while the window is
-    // really open: once it has lapsed the banner is red and names the deadline
-    // itself, so a "please pay by" line would already be stale.
-    if (hasWindow && !graceOver && payable > MONEY_EPS) {
-      notes.push({
-        text: t("banner.payBy", { dueDate: grace.dueDate }),
-        date: grace.dueDate,
-        cls: "banner-deadline",
-      });
-      notes.push({
-        text: t("banner.cutOffNotice", { cutOffDate: grace.cutOffDate }),
-        date: grace.cutOffDate,
-        cls: "banner-deadline",
-      });
     }
   } else if (alloc.onAccount > MONEY_EPS && alloc.loaded) {
     // Nothing to pay and money on account: the next bill will use it. Only said
@@ -1191,18 +1126,31 @@ function renderBanner(b) {
   }
 
   PaymentBanner.className = "banner " + variant;
+  // An open bill makes the whole box a shortcut to the bill breakdown below
+  // (the amount inside it is part of the same click target).
+  const actionable = Boolean(owes) && Boolean(BillsPanel);
+  PaymentBanner.classList.toggle("is-clickable", actionable);
+  if (actionable) {
+    PaymentBanner.setAttribute("role", "button");
+    PaymentBanner.setAttribute("tabindex", "0");
+    PaymentBanner.setAttribute("title", t("banner.breakdownHint"));
+  } else {
+    PaymentBanner.removeAttribute("role");
+    PaymentBanner.removeAttribute("tabindex");
+    PaymentBanner.removeAttribute("title");
+  }
   PaymentBanner.innerHTML = "";
 
   const line = document.createElement("div");
   line.className = "banner-line";
-  line.textContent = message;
+  line.innerHTML = message;
   PaymentBanner.appendChild(line);
 
   for (const note of notes) {
     if (!note || !note.text) continue;
     const noteLine = document.createElement("div");
     noteLine.className = note.cls || "banner-cutoff";
-    noteLine.innerHTML = noteHtml(note.text, note.date);
+    noteLine.innerHTML = note.text;
     // A note that still needs the hover hint keeps the tooltip (style.css).
     if (note.tooltip) {
       noteLine.setAttribute("data-tooltip", note.tooltip);
@@ -1212,6 +1160,37 @@ function renderBanner(b) {
   }
 
   PaymentBanner.hidden = false;
+}
+
+// The banner is a shortcut to the bill breakdown: scroll the bills table into
+// view and flash it once, so the client sees what the total to pay is made of.
+function jumpToBillBreakdown() {
+  const target = BillsPanel || BillRows;
+  if (!target) return;
+  if (typeof target.scrollIntoView === "function") {
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (!BillsPanel) return;
+  BillsPanel.classList.remove("is-flash");
+  // Force a reflow so a second click restarts the flash.
+  void BillsPanel.offsetWidth;
+  BillsPanel.classList.add("is-flash");
+  setTimeout(() => BillsPanel.classList.remove("is-flash"), 1500);
+}
+
+if (PaymentBanner) {
+  // The whole box is the click target, not just the number inside it.
+  PaymentBanner.addEventListener("click", () => {
+    if (PaymentBanner.classList.contains("is-clickable")) {
+      jumpToBillBreakdown();
+    }
+  });
+  PaymentBanner.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!PaymentBanner.classList.contains("is-clickable")) return;
+    event.preventDefault();
+    jumpToBillBreakdown();
+  });
 }
 
 let policiesData = [];
