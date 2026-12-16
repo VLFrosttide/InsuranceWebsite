@@ -1963,15 +1963,17 @@ button,
   opacity: 0.65;
 }
 
-/* The carried column (the balance brought over from the previous period)
-   exists only when a bill carries one (`has-carried` on #BillsPanel, set by
-   renderBills). The detail columns (paid in the period, credit used, to pay)
-   exist only for a broker with payments made inside a bill's period or handover
-   credit on an open bill (`has-credit` on #BillsPanel). Without them the table
-   keeps its plain columns, so a broker with neither sees the same table as
-   before. */
+/* The optional bill columns follow the flags renderBills sets on #BillsPanel:
+   the carried column (the balance brought over from the previous period) when
+   a bill carries one (`has-carried`), the paid column when the broker paid
+   inside the period (`has-paid`), the credit column when handover credit was
+   used on the bill (`has-credit`) and the to-pay column when the bill has any
+   payments or credit to break down (`has-detail`). Without the flags the table
+   keeps its plain columns. */
 #BillsPanel .bills-carried-col,
-#BillsPanel .bills-credit-col {
+#BillsPanel .bills-paid-col,
+#BillsPanel .bills-credit-col,
+#BillsPanel .bills-payable-col {
   display: none;
 }
 
@@ -1979,7 +1981,15 @@ button,
   display: table-cell;
 }
 
+#BillsPanel.has-paid .bills-paid-col {
+  display: table-cell;
+}
+
 #BillsPanel.has-credit .bills-credit-col {
+  display: table-cell;
+}
+
+#BillsPanel.has-detail .bills-payable-col {
   display: table-cell;
 }
 

@@ -48,12 +48,14 @@ const BillsPayable = document.getElementById("BillsPayable");
 const BillsUnbilled = document.getElementById("BillsUnbilled");
 const BillsFootOwed = document.getElementById("BillsFootOwed");
 const BillsFootCarried = document.getElementById("BillsFootCarried");
+const BillsFootPeriodOwed = document.getElementById("BillsFootPeriodOwed");
 const BillsFootBilled = document.getElementById("BillsFootBilled");
 const BillsFootPaid = document.getElementById("BillsFootPaid");
 const BillsFootCredit = document.getElementById("BillsFootCredit");
 const BillsFootPayable = document.getElementById("BillsFootPayable");
 const BillsPaid = document.getElementById("BillsPaid");
 const BillsCarried = document.getElementById("BillsCarried");
+const BillsPeriodOwed = document.getElementById("BillsPeriodOwed");
 const PoliciesPanel = document.getElementById("PoliciesPanel");
 const PoliciesRows = document.getElementById("PoliciesRows");
 const PoliciesSince = document.getElementById("PoliciesSince");
@@ -371,6 +373,9 @@ function billFigures(data, bill, brokerId) {
     paid: roundMoney(paid),
     covered: applied,
     carried,
+    // This period's own charges: the total less the balance brought over from
+    // the previous period.
+    periodOwed: roundMoney(total - carried),
     total,
     payable,
     excess,
@@ -496,6 +501,7 @@ function billCreditAllocation(brokerId, broker) {
   let covered = 0;
   let payable = 0;
   let carried = 0;
+  let periodOwed = 0;
   let hasCarried = false;
   const rows = new Map();
   const figures = new Map();
@@ -514,6 +520,7 @@ function billCreditAllocation(brokerId, broker) {
     covered += figs.covered;
     payable += figs.payable;
     carried += figs.carried;
+    periodOwed += figs.periodOwed;
     rows.set(bill.id, {
       paid: figs.paid,
       covered: figs.covered,
@@ -539,6 +546,7 @@ function billCreditAllocation(brokerId, broker) {
     covered: roundMoney(covered),
     payable: roundMoney(payable),
     carried: roundMoney(carried),
+    periodOwed: roundMoney(periodOwed),
     onAccount: credit.onAccount,
     debtLeft,
     known: credit.known,
@@ -600,15 +608,19 @@ function billStatus(bill, coverage) {
   return { key: "bills.status.open", cls: "is-open" };
 }
 
-// The bill table's columns, in order. The carried column (the balance brought
-// over from the previous period) and the reductions (paid in the period,
-// credit used, to pay) are only shown when a bill has one (`has-carried` /
-// `has-credit` on #BillsPanel, set by renderBills).
+// The bill table's columns, in order: the balance brought over from the
+// previous period, the period's own charges (both added together into the
+// total), what was paid in the period, what credit was used and what is still
+// to pay. The carried, paid, credit and to-pay columns only appear when a bill
+// has one (`has-carried` / `has-paid` / `has-credit` / `has-detail` on
+// #BillsPanel, set by renderBills); without them the table keeps its plain
+// columns.
 const BILL_COLUMNS = [
   "period",
   "due",
   "policies",
   "carried",
+  "periodOwed",
   "total",
   "paid",
   "credit",
@@ -616,12 +628,15 @@ const BILL_COLUMNS = [
   "status",
 ];
 
-function billsVisibleColumns(showCarried, showDetail) {
+// `shown` holds the visibility of each optional column: carried, paid, credit
+// and payable.
+function billsVisibleColumns(shown) {
+  const flags = shown || {};
   return BILL_COLUMNS.filter((key) => {
-    if (key === "carried") return showCarried;
-    if (key === "paid" || key === "credit" || key === "payable") {
-      return showDetail;
-    }
+    if (key === "carried") return Boolean(flags.carried);
+    if (key === "paid") return Boolean(flags.paid);
+    if (key === "credit") return Boolean(flags.credit);
+    if (key === "payable") return Boolean(flags.payable);
     return true;
   });
 }
@@ -631,14 +646,15 @@ function billsVisibleColumns(showCarried, showDetail) {
 const BILL_FOOT_ROWS = [
   ["BillsFootOwed", "total"],
   ["BillsFootCarried", "carried"],
+  ["BillsFootPeriodOwed", "periodOwed"],
   ["BillsFootBilled", "total"],
   ["BillsFootPaid", "paid"],
   ["BillsFootCredit", "credit"],
   ["BillsFootPayable", "payable"],
 ];
 
-function layoutBillsFooter(showCarried, showDetail) {
-  const visible = billsVisibleColumns(showCarried, showDetail);
+function layoutBillsFooter(shown) {
+  const visible = billsVisibleColumns(shown);
   for (const [rowId, column] of BILL_FOOT_ROWS) {
     const row = document.getElementById(rowId);
     if (!row) continue;
@@ -651,14 +667,18 @@ function layoutBillsFooter(showCarried, showDetail) {
 }
 
 // Show either the plain "Owed now" footer or the receipt the detail columns
-// need (balance from the previous period + total billed - paid in the period -
-// covered by credit = to pay now). A row whose figure does not apply is left
-// out; the spacer cells keep the rest under their columns.
+// need (balance from the previous period + owed for the period = total billed,
+// less paid in the period and credit used = to pay now). A row whose figure
+// does not apply is left out; the spacer cells keep the rest under their
+// columns.
 function toggleBillsFooter(showDetail, showPaid, showCredit, showCarried) {
   const detail = Boolean(showDetail);
   if (BillsFootOwed) BillsFootOwed.classList.toggle("hidden", detail);
   if (BillsFootCarried) {
     BillsFootCarried.classList.toggle("hidden", !detail || !showCarried);
+  }
+  if (BillsFootPeriodOwed) {
+    BillsFootPeriodOwed.classList.toggle("hidden", !detail);
   }
   if (BillsFootBilled) BillsFootBilled.classList.toggle("hidden", !detail);
   if (BillsFootPaid) {
@@ -681,16 +701,27 @@ function renderBills(data, broker) {
   // from the previous period. Without them the table keeps its plain columns.
   const showDetail = Boolean(broker) && (alloc.hasPaid || alloc.hasCredit);
   const showCarried = Boolean(broker) && alloc.hasCarried;
+  const showPaid = Boolean(broker) && alloc.hasPaid;
+  const showCredit = Boolean(broker) && alloc.hasCredit;
   if (BillsPanel) {
-    BillsPanel.classList.toggle("has-credit", showDetail);
+    BillsPanel.classList.toggle("has-detail", showDetail);
     BillsPanel.classList.toggle("has-carried", showCarried);
+    BillsPanel.classList.toggle("has-paid", showPaid);
+    BillsPanel.classList.toggle("has-credit", showCredit);
   }
-  const columns = billsVisibleColumns(showCarried, showDetail).length;
+  const shown = {
+    carried: showCarried,
+    paid: showPaid,
+    credit: showCredit,
+    payable: showDetail,
+  };
+  const columns = billsVisibleColumns(shown).length;
   BillRows.innerHTML = "";
-  layoutBillsFooter(showCarried, showDetail);
+  layoutBillsFooter(shown);
 
   const carriedOwedHint = t("bills.carriedOwedHint");
   const carriedCreditHint = t("bills.carriedCreditHint");
+  const periodOwedHint = t("bills.periodOwedHint");
   const totalHint = t("bills.totalHint");
   const paidHint = t("bills.paidHint");
   const creditHint = t("bills.creditHint");
@@ -712,21 +743,23 @@ function renderBills(data, broker) {
         amount: formatMoney(coverage.excess),
       });
     }
-    // The balance brought over from the previous period: owed (amber) adds to
-    // the bill, a credit on the account (green) is taken off it.
+    // The balance brought over from the previous period, signed the way a
+    // balance is read: owed is a negative figure (yellow), a credit on the
+    // account a positive one (green).
     const carried = Number(figs.carried) || 0;
     let carriedCell = "—";
     let carriedCls = "num bills-carried-col";
     let carriedTitle = "";
     if (carried > MONEY_EPS) {
-      carriedCell = formatMoney(carried);
+      carriedCell = formatSignedMoney(-carried);
       carriedCls += " bills-carried-owed";
       carriedTitle = carriedOwedHint;
     } else if (carried < -MONEY_EPS) {
-      carriedCell = "−" + formatMoney(Math.abs(carried));
+      carriedCell = formatSignedMoney(-carried);
       carriedCls += " bills-carried-credit";
       carriedTitle = carriedCreditHint;
     }
+    const periodOwedCell = formatMoney(figs.periodOwed);
     const totalCell = formatMoney(figs.total);
     const coveredCell =
       coverage && coverage.covered > MONEY_EPS ? formatMoney(coverage.covered) : "—";
@@ -734,7 +767,7 @@ function renderBills(data, broker) {
       coverage && coverage.paid > MONEY_EPS ? formatMoney(coverage.paid) : "—";
     const payableCell = coverage ? formatMoney(coverage.payable) : "—";
     const payableCls =
-      "num bills-credit-col bills-payable" +
+      "num bills-payable-col bills-payable" +
       (coverage ? (coverage.payable > MONEY_EPS ? " neg" : " pos") : "");
     row.innerHTML =
       "<td>" +
@@ -760,12 +793,17 @@ function renderBills(data, broker) {
       ">" +
       escapeHtml(carriedCell) +
       "</td>" +
+      '<td class="num" title="' +
+      escapeHtml(periodOwedHint) +
+      '">' +
+      escapeHtml(periodOwedCell) +
+      "</td>" +
       '<td class="num bill-total" title="' +
       escapeHtml(totalHint) +
       '">' +
       escapeHtml(totalCell) +
       "</td>" +
-      '<td class="num bills-credit-col bill-paid" title="' +
+      '<td class="num bills-paid-col bill-paid" title="' +
       escapeHtml(paidHint) +
       '">' +
       escapeHtml(paidCell) +
@@ -806,7 +844,7 @@ function renderBills(data, broker) {
     BillsTotal.classList.toggle("pos", alloc.payable <= MONEY_EPS);
   }
   if (BillsCarried) {
-    BillsCarried.textContent = formatMoney(alloc.carried);
+    BillsCarried.textContent = formatSignedMoney(roundMoney(-alloc.carried));
     BillsCarried.classList.toggle(
       "bills-carried-owed",
       alloc.carried > MONEY_EPS
@@ -816,6 +854,7 @@ function renderBills(data, broker) {
       alloc.carried < -MONEY_EPS
     );
   }
+  if (BillsPeriodOwed) BillsPeriodOwed.textContent = formatMoney(alloc.periodOwed);
   if (BillsGross) BillsGross.textContent = formatMoney(alloc.gross);
   if (BillsPaid) BillsPaid.textContent = formatMoney(alloc.paid);
   if (BillsCreditUsed) BillsCreditUsed.textContent = formatMoney(alloc.covered);
@@ -2525,6 +2564,8 @@ async function selectBroker(id) {
     if (BillsPanel) {
       BillsPanel.classList.remove("has-credit");
       BillsPanel.classList.remove("has-carried");
+      BillsPanel.classList.remove("has-paid");
+      BillsPanel.classList.remove("has-detail");
     }
     if (BillRows) BillRows.innerHTML = "";
     if (BillsCount) BillsCount.textContent = "";
@@ -2535,6 +2576,7 @@ async function selectBroker(id) {
       BillsCreditUsed,
       BillsPayable,
       BillsCarried,
+      BillsPeriodOwed,
     ]) {
       if (el) el.textContent = "";
     }

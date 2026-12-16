@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="title.dashboard">Broker Bi-Weekly Report</title>
-    <link rel="stylesheet" href="style.css?v=11"/>
+    <link rel="stylesheet" href="style.css?v=12"/>
 </head>
 <body class="app-body">
     <header class="topbar">
@@ -172,10 +172,11 @@
                                     <th data-i18n="bills.col.due">Pay by</th>
                                     <th class="num" data-i18n="bills.col.policies">Policies</th>
                                     <th class="num bills-carried-col" data-i18n="bills.col.carried">Prev. period</th>
+                                    <th class="num" data-i18n="bills.col.periodOwed">Owed for period</th>
                                     <th class="num" data-i18n="bills.col.amount">Total</th>
-                                    <th class="num bills-credit-col" data-i18n="bills.col.paid">Paid in period</th>
+                                    <th class="num bills-paid-col" data-i18n="bills.col.paid">Paid in period</th>
                                     <th class="num bills-credit-col" data-i18n="bills.col.credit">Credit used</th>
-                                    <th class="num bills-credit-col" data-i18n="bills.col.payable">To pay</th>
+                                    <th class="num bills-payable-col" data-i18n="bills.col.payable">To pay</th>
                                     <th data-i18n="bills.col.status">Status</th>
                                 </tr>
                             </thead>
@@ -191,6 +192,11 @@
                                     <td class="num bills-carried-col" id="BillsCarried"></td>
                                     <td data-foot-spacer></td>
                                 </tr>
+                                <tr id="BillsFootPeriodOwed" class="hidden">
+                                    <th data-foot-label data-i18n="bills.periodOwed">Owed for period</th>
+                                    <td class="num" id="BillsPeriodOwed"></td>
+                                    <td data-foot-spacer></td>
+                                </tr>
                                 <tr id="BillsFootBilled" class="hidden">
                                     <th data-foot-label data-i18n="bills.totalBilled">Total billed</th>
                                     <td class="num bill-total" id="BillsGross"></td>
@@ -198,7 +204,7 @@
                                 </tr>
                                 <tr id="BillsFootPaid" class="hidden">
                                     <th data-foot-label data-i18n="bills.paidInPeriod">Paid in the period</th>
-                                    <td class="num bills-credit-col bill-paid" id="BillsPaid"></td>
+                                    <td class="num bills-paid-col bill-paid" id="BillsPaid"></td>
                                     <td data-foot-spacer></td>
                                 </tr>
                                 <tr id="BillsFootCredit" class="hidden">
@@ -208,7 +214,7 @@
                                 </tr>
                                 <tr id="BillsFootPayable" class="hidden">
                                     <th data-foot-label data-i18n="bills.toPay">To pay now</th>
-                                    <td class="num bills-credit-col bills-payable-total" id="BillsPayable"></td>
+                                    <td class="num bills-payable-col bills-payable-total" id="BillsPayable"></td>
                                     <td data-foot-spacer></td>
                                 </tr>
                             </tfoot>
@@ -435,9 +441,9 @@
         </div>
     </div>
 
-    <script src="i18n.js?v=11"></script>
+    <script src="i18n.js?v=12"></script>
     <script src="common.js?v=8"></script>
     <script src="xlsx.js?v=6"></script>
-    <script src="dashboard.js?v=15"></script>
+    <script src="dashboard.js?v=16"></script>
 </body>
 </html>
