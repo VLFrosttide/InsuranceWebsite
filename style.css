@@ -2055,18 +2055,11 @@ button,
   font-weight: 800;
 }
 
-.bills-payable-total {
-  font-size: 18px;
-  font-weight: 800;
-}
-
-.bills-payable.neg,
-.bills-payable-total.neg {
+.bills-payable.neg {
   color: var(--danger);
 }
 
-.bills-payable.pos,
-.bills-payable-total.pos {
+.bills-payable.pos {
   color: var(--success);
 }
 

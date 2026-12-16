@@ -41,9 +41,6 @@ const PaymentBanner = document.getElementById("PaymentBanner");
 const BillRows = document.getElementById("BillRows");
 const BillsPanel = document.getElementById("BillsPanel");
 const BillsCount = document.getElementById("BillsCount");
-const BillsTotal = document.getElementById("BillsTotal");
-const BillsFootOwed = document.getElementById("BillsFootOwed");
-const BillsFootLabel = document.getElementById("BillsFootLabel");
 const BillsUnbilled = document.getElementById("BillsUnbilled");
 const PoliciesPanel = document.getElementById("PoliciesPanel");
 const PoliciesRows = document.getElementById("PoliciesRows");
@@ -624,21 +621,6 @@ function billsVisibleColumns(shown) {
   });
 }
 
-// The footer carries one total row only (the payable sum), sitting under the
-// "To pay" column when the detail columns are shown and under "Total" in the
-// plain table. Its label spans the visible columns before it and its spacer
-// the ones after it.
-function layoutBillsFooter(shown) {
-  if (!BillsFootOwed) return;
-  const visible = billsVisibleColumns(shown);
-  const valueColumn = shown && shown.payable ? "payable" : "total";
-  const index = visible.indexOf(valueColumn);
-  if (index < 0) return;
-  const cells = BillsFootOwed.children;
-  if (cells[0]) cells[0].colSpan = Math.max(1, index);
-  if (cells[2]) cells[2].colSpan = Math.max(1, visible.length - index - 1);
-}
-
 function renderBills(data, broker) {
   if (!BillRows) return;
   const bills = (data && data.bills) || [];
@@ -666,7 +648,6 @@ function renderBills(data, broker) {
   };
   const columns = billsVisibleColumns(shown).length;
   BillRows.innerHTML = "";
-  layoutBillsFooter(shown);
 
   const carriedOwedHint = t("bills.carriedOwedHint");
   const carriedCreditHint = t("bills.carriedCreditHint");
@@ -787,14 +768,6 @@ function renderBills(data, broker) {
   }
 
   if (BillsCount) BillsCount.textContent = t("bills.count", { n: bills.length });
-  if (BillsFootLabel) {
-    BillsFootLabel.textContent = showDetail ? t("bills.toPay") : t("bills.total");
-  }
-  if (BillsTotal) {
-    BillsTotal.textContent = formatMoney(alloc.payable);
-    BillsTotal.classList.toggle("neg", alloc.payable > MONEY_EPS);
-    BillsTotal.classList.toggle("pos", alloc.payable <= MONEY_EPS);
-  }
 
   if (BillsUnbilled) {
     // A negative balance can be larger than the open bills: the rest is money
@@ -2495,7 +2468,6 @@ async function selectBroker(id) {
     }
     if (BillRows) BillRows.innerHTML = "";
     if (BillsCount) BillsCount.textContent = "";
-    if (BillsTotal) BillsTotal.textContent = "";
     if (BillsUnbilled) {
       BillsUnbilled.textContent = "";
       BillsUnbilled.classList.add("hidden");
