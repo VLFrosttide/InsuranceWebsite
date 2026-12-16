@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="title.dashboard">Broker Bi-Weekly Report</title>
-    <link rel="stylesheet" href="style.css?v=9"/>
+    <link rel="stylesheet" href="style.css?v=10"/>
 </head>
 <body class="app-body">
     <header class="topbar">
@@ -171,6 +171,7 @@
                                     <th data-i18n="bills.col.period">Period</th>
                                     <th data-i18n="bills.col.due">Pay by</th>
                                     <th class="num" data-i18n="bills.col.policies">Policies</th>
+                                    <th class="num bills-carried-col" data-i18n="bills.col.carried">Prev. period</th>
                                     <th class="num" data-i18n="bills.col.amount">Total</th>
                                     <th class="num bills-credit-col" data-i18n="bills.col.paid">Paid in period</th>
                                     <th class="num bills-credit-col" data-i18n="bills.col.credit">Credit used</th>
@@ -181,35 +182,34 @@
                             <tbody id="BillRows"></tbody>
                             <tfoot>
                                 <tr id="BillsFootOwed">
-                                    <th colspan="3" data-i18n="bills.total">Owed now</th>
-                                    <th class="num" id="BillsTotal"></th>
-                                    <th></th>
+                                    <th data-foot-label data-i18n="bills.total">Owed now</th>
+                                    <th class="num bills-payable-total" id="BillsTotal"></th>
+                                    <td data-foot-spacer></td>
+                                </tr>
+                                <tr id="BillsFootCarried" class="hidden">
+                                    <th data-foot-label data-i18n="bills.carriedTotal">Balance from prev. period</th>
+                                    <td class="num bills-carried-col" id="BillsCarried"></td>
+                                    <td data-foot-spacer></td>
                                 </tr>
                                 <tr id="BillsFootBilled" class="hidden">
-                                    <th colspan="3" data-i18n="bills.totalBilled">Total billed</th>
-                                    <td class="num" id="BillsGross"></td>
-                                    <td></td>
-                                    <td></td>
-                                    <td></td>
-                                    <td></td>
+                                    <th data-foot-label data-i18n="bills.totalBilled">Total billed</th>
+                                    <td class="num bill-total" id="BillsGross"></td>
+                                    <td data-foot-spacer></td>
                                 </tr>
                                 <tr id="BillsFootPaid" class="hidden">
-                                    <th colspan="4" data-i18n="bills.paidInPeriod">Paid in the period</th>
-                                    <td class="num" id="BillsPaid"></td>
-                                    <td></td>
-                                    <td></td>
-                                    <td></td>
+                                    <th data-foot-label data-i18n="bills.paidInPeriod">Paid in the period</th>
+                                    <td class="num bills-credit-col bill-paid" id="BillsPaid"></td>
+                                    <td data-foot-spacer></td>
                                 </tr>
                                 <tr id="BillsFootCredit" class="hidden">
-                                    <th colspan="5" data-i18n="bills.coveredByCredit">Covered by credit</th>
-                                    <td class="num" id="BillsCreditUsed"></td>
-                                    <td></td>
-                                    <td></td>
+                                    <th data-foot-label data-i18n="bills.coveredByCredit">Covered by credit</th>
+                                    <td class="num bills-credit-col bill-credit" id="BillsCreditUsed"></td>
+                                    <td data-foot-spacer></td>
                                 </tr>
                                 <tr id="BillsFootPayable" class="hidden">
-                                    <th colspan="6" data-i18n="bills.toPay">To pay now</th>
-                                    <td class="num" id="BillsPayable"></td>
-                                    <td></td>
+                                    <th data-foot-label data-i18n="bills.toPay">To pay now</th>
+                                    <td class="num bills-credit-col bills-payable-total" id="BillsPayable"></td>
+                                    <td data-foot-spacer></td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -435,9 +435,9 @@
         </div>
     </div>
 
-    <script src="i18n.js?v=9"></script>
+    <script src="i18n.js?v=10"></script>
     <script src="common.js?v=8"></script>
     <script src="xlsx.js?v=6"></script>
-    <script src="dashboard.js?v=13"></script>
+    <script src="dashboard.js?v=14"></script>
 </body>
 </html>

@@ -1917,13 +1917,20 @@ button,
   opacity: 0.65;
 }
 
-/* The detail columns (paid in the period, credit used, to pay) exist only for a
-   broker with payments made inside a bill's period or handover credit on an open
-   bill (`has-credit` on #BillsPanel, set by renderBills). Without it the table
-   keeps its five columns, so a broker without either sees the same table as
+/* The carried column (the balance brought over from the previous period)
+   exists only when a bill carries one (`has-carried` on #BillsPanel, set by
+   renderBills). The detail columns (paid in the period, credit used, to pay)
+   exist only for a broker with payments made inside a bill's period or handover
+   credit on an open bill (`has-credit` on #BillsPanel). Without them the table
+   keeps its plain columns, so a broker with neither sees the same table as
    before. */
+#BillsPanel .bills-carried-col,
 #BillsPanel .bills-credit-col {
   display: none;
+}
+
+#BillsPanel.has-carried .bills-carried-col {
+  display: table-cell;
 }
 
 #BillsPanel.has-credit .bills-credit-col {
@@ -1961,6 +1968,50 @@ button,
   font-size: 12px;
   line-height: 1.4;
   color: var(--muted);
+}
+
+/* Colour coding of the bill's numbers: what is carried over from the previous
+   period, what is already paid, and what is still to pay.
+   - amber: the balance brought over from before (it adds to the bill);
+   - green: a credit brought over, a payment already made, or credit used;
+   - red: the money still to pay; green once the bill is settled. */
+.bills-carried-owed {
+  color: #fbbf24;
+}
+
+.bills-carried-credit {
+  color: var(--success);
+}
+
+.bill-total {
+  font-weight: 600;
+}
+
+.bill-paid,
+.bill-credit {
+  color: var(--success);
+}
+
+/* The "To pay" figure is the one the client has to see first: a step larger
+   and heavier than the rest of the table, red while it is owed. */
+.bills-payable {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.bills-payable-total {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.bills-payable.neg,
+.bills-payable-total.neg {
+  color: var(--danger);
+}
+
+.bills-payable.pos,
+.bills-payable-total.pos {
+  color: var(--success);
 }
 
 
