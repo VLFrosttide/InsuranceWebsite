@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="title.dashboard">Broker Bi-Weekly Report</title>
-    <link rel="stylesheet" href="style.css?v=13"/>
+    <link rel="stylesheet" href="style.css?v=14"/>
 </head>
 <body class="app-body">
     <header class="topbar">
@@ -328,13 +328,50 @@
                     <h3 data-i18n="settings.password.title">Change password</h3>
                     <form id="PasswordForm" autocomplete="off" novalidate>
                         <label for="CurrentPassInput" data-i18n="settings.password.current">Current password</label>
-                        <input id="CurrentPassInput" type="password" autocomplete="current-password" required />
+                        <div class="password-row">
+                            <input id="CurrentPassInput" type="password" autocomplete="current-password" required />
+                            <!-- Eye button. The icon is injected from PASSWORD_EYE_ICON_SVG
+                                 (common.js) and its masked/readable state is carried by
+                                 aria-pressed, which .pw-toggle in style.css turns into the
+                                 slash over the eye. dashboard.js keeps the state in sync. -->
+                            <button
+                                id="CurrentPassVis"
+                                class="pw-toggle"
+                                type="button"
+                                aria-controls="CurrentPassInput"
+                                aria-pressed="false"
+                                aria-label="Show password"
+                                title="Show password"
+                            ></button>
+                        </div>
 
                         <label for="NewPassInput" data-i18n="settings.password.new">New password</label>
-                        <input id="NewPassInput" type="password" autocomplete="new-password" required />
+                        <div class="password-row">
+                            <input id="NewPassInput" type="password" autocomplete="new-password" required />
+                            <button
+                                id="NewPassVis"
+                                class="pw-toggle"
+                                type="button"
+                                aria-controls="NewPassInput"
+                                aria-pressed="false"
+                                aria-label="Show password"
+                                title="Show password"
+                            ></button>
+                        </div>
 
                         <label for="ConfirmPassInput" data-i18n="settings.password.confirm">Confirm new password</label>
-                        <input id="ConfirmPassInput" type="password" autocomplete="new-password" required />
+                        <div class="password-row">
+                            <input id="ConfirmPassInput" type="password" autocomplete="new-password" required />
+                            <button
+                                id="ConfirmPassVis"
+                                class="pw-toggle"
+                                type="button"
+                                aria-controls="ConfirmPassInput"
+                                aria-pressed="false"
+                                aria-label="Show password"
+                                title="Show password"
+                            ></button>
+                        </div>
 
                         <button type="submit" class="btn-primary" data-i18n="settings.password.submit">Change password</button>
                     </form>
@@ -404,9 +441,9 @@
         </div>
     </div>
 
-    <script src="i18n.js?v=13"></script>
-    <script src="common.js?v=8"></script>
+    <script src="i18n.js?v=14"></script>
+    <script src="common.js?v=9"></script>
     <script src="xlsx.js?v=6"></script>
-    <script src="dashboard.js?v=18"></script>
+    <script src="dashboard.js?v=19"></script>
 </body>
 </html>

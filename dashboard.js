@@ -2754,8 +2754,11 @@ const SettingsBtn = document.getElementById("SettingsBtn");
 const SettingsCloseBtn = document.getElementById("SettingsCloseBtn");
 const PasswordForm = document.getElementById("PasswordForm");
 const CurrentPassInput = document.getElementById("CurrentPassInput");
+const CurrentPassVis = document.getElementById("CurrentPassVis");
 const NewPassInput = document.getElementById("NewPassInput");
+const NewPassVis = document.getElementById("NewPassVis");
 const ConfirmPassInput = document.getElementById("ConfirmPassInput");
+const ConfirmPassVis = document.getElementById("ConfirmPassVis");
 const PasswordMsg = document.getElementById("PasswordMsg");
 const EmailSection = document.getElementById("EmailSection");
 const EmailList = document.getElementById("EmailList");
@@ -2770,6 +2773,24 @@ const PendingList = document.getElementById("PendingList");
 const PendingMsg = document.getElementById("PendingMsg");
 
 let settingsEmails = [];
+
+// Password visibility. Each eye button is part of the settings form markup; its
+// SVG comes from common.js (one icon for every password field) and
+// setupPasswordToggle keeps aria-pressed, the icon and the label in agreement
+// with the field.
+if (CurrentPassVis) CurrentPassVis.innerHTML = PASSWORD_EYE_ICON_SVG;
+if (NewPassVis) NewPassVis.innerHTML = PASSWORD_EYE_ICON_SVG;
+if (ConfirmPassVis) ConfirmPassVis.innerHTML = PASSWORD_EYE_ICON_SVG;
+const passwordToggles = [
+  setupPasswordToggle(CurrentPassVis, CurrentPassInput),
+  setupPasswordToggle(NewPassVis, NewPassInput),
+  setupPasswordToggle(ConfirmPassVis, ConfirmPassInput),
+].filter(Boolean);
+// The eye labels follow each field's state and are not marked up with i18n, so
+// a language switch re-translates them here.
+onLangChange(() => {
+  for (const toggle of passwordToggles) toggle.sync();
+});
 
 function setMsg(el, text, isError) {
   el.textContent = text || "";

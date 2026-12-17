@@ -320,5 +320,59 @@ function formatDateRangeHuman(start, end) {
   return formatDateLong(ds) + " – " + formatDateLong(de);
 }
 
+// ---------------------------------------------------------------------------
+// Password visibility toggle
+// ---------------------------------------------------------------------------
+// The eye icon (shared with the BrokerClient / Insurance desktop clients) and
+// the helper that keeps a `password-row` eye button in sync with its field.
+// The icon is inline SVG stroked with currentColor: masked shows a plain eye,
+// readable adds the slash. The pressed state lives on aria-pressed, which is
+// what style.css keys off, so the icon and the screen-reader state can never
+// disagree.
+const PASSWORD_EYE_ICON_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+  '<path d="M2.5 12Q6.25 5.6 12 5.6T21.5 12Q17.75 18.4 12 18.4T2.5 12Z"/>' +
+  '<circle cx="12" cy="12" r="2.8"/>' +
+  '<path class="pw-eye-slash" d="M3.8 3.8 20.2 20.2"/>' +
+  "</svg>";
+
+// Wires an eye button to a password input. Returns a handle whose sync() is
+// called again after a language switch, because the label is translated.
+function setupPasswordToggle(button, input) {
+  if (!button || !input) return null;
+
+  function sync() {
+    const visible = input.type === "text";
+    const label = t(visible ? "hidePassword" : "showPassword");
+    button.setAttribute("aria-pressed", visible ? "true" : "false");
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  }
+
+  button.addEventListener("click", () => {
+    const visible = input.type === "text";
+    // Flipping the type moves the caret to the end in Chromium; put it back so
+    // a typo in the middle of the password can be corrected while it is shown.
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const direction = input.selectionDirection;
+    input.type = visible ? "password" : "text";
+    try {
+      if (typeof start === "number") {
+        input.setSelectionRange(start, end, direction);
+      }
+    } catch (err) {
+      // Not offered by every input type: the caret position is cosmetic.
+    }
+    // The click moved focus to the button; hand it back so typing continues.
+    if (typeof input.focus === "function") input.focus();
+    sync();
+  });
+
+  // Start from the field's real state: a page may render it already readable.
+  sync();
+  return { sync };
+}
+
 setupLangSwitcher();
 applyI18n();

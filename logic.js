@@ -3,8 +3,20 @@
 const LoginForm = document.getElementById("LoginForm");
 const UsernameInput = document.getElementById("UsernameInput");
 const PassInput = document.getElementById("PassInput");
+const PassVis = document.getElementById("PassVis");
 const RememberInput = document.getElementById("RememberInput");
 const DisplayMsg = document.getElementById("DisplayMsg");
+
+// Password visibility. The eye button is part of the page markup; its SVG comes
+// from common.js (one icon for every password field) and setupPasswordToggle
+// keeps aria-pressed, the icon and the label in agreement with the field.
+if (PassVis) PassVis.innerHTML = PASSWORD_EYE_ICON_SVG;
+const passwordToggle = setupPasswordToggle(PassVis, PassInput);
+// The eye button's label follows the field's state and is not marked up with
+// data-i18n, so a language switch re-translates it here.
+onLangChange(() => {
+  if (passwordToggle) passwordToggle.sync();
+});
 
 const REMEMBER_USER_KEY = "rememberUsername";
 const REMEMBER_PASS_KEY = "rememberPassword";

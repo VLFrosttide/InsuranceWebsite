@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="title.login">Insurance Broker Portal â€” Login</title>
-    <link rel="stylesheet" href="style.css?v=9"/>
+    <link rel="stylesheet" href="style.css?v=10"/>
 </head>
 <body class="login-body">
     <main class="login-card">
@@ -20,7 +20,22 @@
             <input id="UsernameInput" name="username" type="text" autocomplete="username" required />
 
             <label for="PassInput" data-i18n="login.password">Password</label>
-            <input id="PassInput" name="password" type="password" autocomplete="current-password" required />
+            <div class="password-row">
+                <input id="PassInput" name="password" type="password" autocomplete="current-password" required />
+                <!-- Eye button. The icon is injected from PASSWORD_EYE_ICON_SVG
+                     (common.js) and its masked/readable state is carried by
+                     aria-pressed, which .pw-toggle in style.css turns into the
+                     slash over the eye. logic.js keeps the state in sync. -->
+                <button
+                    id="PassVis"
+                    class="pw-toggle"
+                    type="button"
+                    aria-controls="PassInput"
+                    aria-pressed="false"
+                    aria-label="Show password"
+                    title="Show password"
+                ></button>
+            </div>
 
             <label class="remember">
                 <input id="RememberInput" type="checkbox" />
@@ -32,9 +47,9 @@
         <p id="DisplayMsg" class="msg" role="alert" aria-live="polite"></p>
         <p class="login-alt"><a href="register.html" data-i18n="login.register">Register</a></p>
     </main>
-    <script src="i18n.js?v=8"></script>
-    <script src="common.js?v=8"></script>
-    <script src="logic.js?v=6"></script>
+    <script src="i18n.js?v=9"></script>
+    <script src="common.js?v=9"></script>
+    <script src="logic.js?v=7"></script>
 </body>
 </html>
 
