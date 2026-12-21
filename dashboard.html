@@ -200,6 +200,7 @@
                                 <tr>
                                     <th data-i18n="payments.col.date">Date received</th>
                                     <th class="num" data-i18n="payments.col.amount">Payment amount</th>
+                                    <th data-i18n="payments.col.bill">Bill</th>
                                 </tr>
                             </thead>
                             <tbody id="PaymentRows"></tbody>
@@ -207,10 +208,12 @@
                                 <tr>
                                     <th data-i18n="table.total">Total</th>
                                     <th class="num" id="PaymentsTotal"></th>
+                                    <th></th>
                                 </tr>
                             </tfoot>
                         </table>
                     </div>
+                    <p id="PaymentsMsg" class="msg" role="alert" aria-live="polite"></p>
                 </div>
 
                 <div id="PoliciesPanel" class="policies-panel hidden">
